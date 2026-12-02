@@ -7,6 +7,16 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.0.1 — 2026-12-02
+
+### Changed
+- **An Ask review folds its checks,** like the risk areas. The checks
+  table is no longer open in the body: it sits in a Checks section before
+  Security, Failure modes, Data integrity and Rollback, with what was run
+  and confirmed in its summary ("Checks: 2 run, 1 confirmed", or "Checks:
+  none needed").
+  ([#71](https://github.com/chukaofili/agent-plugins/pull/71))
+
 ## 3.0.0 — 2026-11-26
 
 ### Upgrading from 2.4
