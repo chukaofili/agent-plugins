@@ -204,15 +204,17 @@ below. Show and Ask bodies:
 ## Show | ## Ask
 <your response to the author's section>
 
-<Ask: | Suspected problem | Check | Confirmed, disproved or couldn't run |, or "No checks needed.">
-
 Standards: <n> findings kept, <n> dropped (by you, for any reason)<Ask: ; Security: <n> kept, <n> dropped>; helpers that didn't run: <names, or "none">
 
-<Ask: the four risk areas, each folded>
+<Ask: Checks, then the four risk areas, each folded>
 ```
 
-Fold each Ask risk area so the body stays readable, with its outcome in the
-summary so a folded section never hides a concern:
+On an Ask, fold the checks and each risk area so the body stays readable,
+with the outcome in the summary so a folded section never hides a concern.
+Checks comes first. Its summary counts what you ran ("Checks: 2 run,
+1 confirmed", or "Checks: none needed"), and inside is the table
+`| Suspected problem | Check | Confirmed, disproved or couldn't run |`.
+A risk area looks like this:
 
 ```markdown
 <details><summary>Rollback: 1 blocking</summary>
