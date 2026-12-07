@@ -20,9 +20,9 @@ FIRST = {"ship": "**SSA: Ship** · reviewed `0123456789ab`",
 
 class FakeGh:
     def __init__(self, labels=("ssa-show",), body="## Show\nLook at the guard.", head=HEAD,
-                 my_reviews=(), config=None):
+                 my_reviews=(), config=None, comments=()):
         self.labels, self.body, self.head = list(labels), body, head
-        self.my_reviews, self.config = list(my_reviews), config
+        self.my_reviews, self.config, self.comments = list(my_reviews), config, list(comments)
         self.writes = []
 
     def __call__(self, args, payload=None):
@@ -34,6 +34,10 @@ class FakeGh:
                 "reviews": {"nodes": [{"author": {"login": ME}, "body": b} for b in self.my_reviews]
                             + [{"author": {"login": "other"}, "body": "**SSA: Show** · x"}]}}}}}
         method, path = args[1], args[2]
+        if method == "GET" and "/issues/7/comments" in path:
+            page = int(path.rsplit("page=", 1)[1])
+            self.pages_read = getattr(self, "pages_read", 0) + 1
+            return [{"user": {"login": a}, "body": b} for a, b in self.comments[(page - 1) * 100:page * 100]]
         if method == "GET":
             if self.config is None:
                 raise ssa.GhError("HTTP 404")
@@ -90,12 +94,48 @@ class Start(Base):
         self.use(FakeGh(labels=("ssa-ask",), body="### Ask\nIs this safe?"))
         self.assertFalse(ssa.start("o/r", 7)["section_present"])
 
-    def test_refuses_without_exactly_one_label(self):
-        for labels in ((), ("ssa-show", "ssa-ask")):
-            fake = self.use(FakeGh(labels=labels))
-            with self.assertRaises(ssa.Refused):
-                ssa.start("o/r", 7)
-            self.assertEqual(fake.writes, [])
+    def test_without_a_label_it_comments_instead_of_reviewing(self):
+        fake = self.use(FakeGh(labels=()))
+        out = ssa.start("o/r", 7)
+        self.assertEqual((out["needs_label"], out["comment"]), (True, "posted"))
+        self.assertNotIn("head", out)  # nothing to review against
+        [(method, path, payload)] = fake.writes  # no 👀: the review never started
+        self.assertEqual((method, path), ("POST", "/repos/o/r/issues/7/comments"))
+        self.assertIn("Not reviewing yet", payload["body"])
+        self.assertIn("`ssa-ship`, `ssa-show` or `ssa-ask`", payload["body"])
+        self.assertIn(ssa.NEEDS_LABEL, payload["body"])
+
+    def test_with_two_labels_the_comment_names_them(self):
+        fake = self.use(FakeGh(labels=("ssa-show", "ssa-ask")))
+        self.assertTrue(ssa.start("o/r", 7)["needs_label"])
+        [(_, _, payload)] = fake.writes
+        self.assertIn("`ssa-show` and `ssa-ask`", payload["body"])
+
+    def test_asks_for_a_label_once(self):
+        # A webhook can call start again before anyone adds the label.
+        fake = self.use(FakeGh(labels=(), comments=[(ME, "Not reviewing yet ... " + ssa.NEEDS_LABEL)]))
+        self.assertEqual(ssa.start("o/r", 7)["comment"], "already posted")
+        self.assertEqual(fake.writes, [])
+        # Someone else quoting the marker doesn't count as my ask.
+        fake = self.use(FakeGh(labels=(), comments=[("chuka", "> " + ssa.NEEDS_LABEL)]))
+        self.assertEqual(ssa.start("o/r", 7)["comment"], "posted")
+
+    def test_finds_an_ask_that_newer_comments_pushed_out_of_view(self):
+        # A busy PR: 150 comments since the ask, which sits on the first page.
+        chatter = [("chuka", f"comment {i}") for i in range(150)]
+        fake = self.use(FakeGh(labels=(), comments=[(ME, ssa.NEEDS_LABEL)] + chatter))
+        self.assertEqual(ssa.start("o/r", 7)["comment"], "already posted")
+        self.assertEqual(fake.writes, [])
+        self.assertEqual(fake.pages_read, 1)  # stops at the page with the marker
+
+    def test_reads_every_page_before_posting(self):
+        fake = self.use(FakeGh(labels=(), comments=[("chuka", f"comment {i}") for i in range(250)]))
+        self.assertEqual(ssa.start("o/r", 7)["comment"], "posted")
+        self.assertEqual(fake.pages_read, 3)
+
+    def test_main_exits_zero_when_it_asks_for_a_label(self):
+        self.use(FakeGh(labels=()))
+        self.assertEqual(ssa.main(["start", "o/r", "7"]), 0)
 
 
 class Submit(Base):
@@ -159,6 +199,11 @@ class Submit(Base):
         fake = self.use(FakeGh(**ask))
         ssa.submit("o/r", 7, self.review("REQUEST_CHANGES", FIRST["ask"], blocking))
         self.assertEqual(len(fake.writes), 1)
+
+    def test_refuses_without_exactly_one_label(self):
+        for labels in ((), ("ssa-show", "ssa-ask")):
+            fake = self.use(FakeGh(labels=labels))
+            self.refused(fake, self.review("APPROVE", FIRST["show"], section=None))
 
     def test_no_approval_when_the_section_is_only_a_heading(self):
         fake = self.use(FakeGh(body="## Show\n"))

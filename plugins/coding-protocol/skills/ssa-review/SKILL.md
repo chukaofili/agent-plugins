@@ -17,8 +17,12 @@ tells you which one you're looking at.
 ## Before you start
 
 1. **Read the label.** `gh pr view <number> --json labels,body,headRefOid`.
-   No `ssa-*` label, or more than one: don't review. Comment asking for
-   exactly one, and stop.
+   No `ssa-*` label, or more than one: don't review, and don't react 👀.
+   Comment once that you're not reviewing yet, and why: the PR needs
+   exactly one of `ssa-ship`, `ssa-show` or `ssa-ask` to say how closely to
+   look. Name the labels if there are two. Then stop; review when someone
+   adds the label and asks again. If your ask is already on the PR, don't
+   post it again.
 2. **Pin the head.** Note `headRefOid`. You review that commit; if the PR
    moves while you work, say so in the review rather than approving a
    commit you didn't read.
@@ -274,8 +278,13 @@ and refuses a review that breaks it. Each command prints JSON.
 
 | Step | Command |
 |---|---|
-| Before you start: label, pinned head, section, rounds, 👀 | `ssa_review.py start OWNER/REPO PR` |
+| Before you start: label, pinned head, section, rounds, 👀; or the ask for a label | `ssa_review.py start OWNER/REPO PR` |
 | Post the review | `ssa_review.py submit OWNER/REPO PR review.json` |
+
+Without exactly one `ssa-*` label, `start` posts the comment asking for one
+(not again if its ask is already there; two runs at the same moment can
+still both post), prints `{"needs_label": true, ...}` with exit 0, and gives you
+nothing to review: stop there.
 
 `review.json` holds `head` and `section_fingerprint` (both from `start`),
 `event` (`APPROVE`, `COMMENT` or `REQUEST_CHANGES`), `body`, and `comments`
