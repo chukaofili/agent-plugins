@@ -29,6 +29,7 @@ LABELS = ("ssa-ship", "ssa-show", "ssa-ask")
 ALWAYS_ASK = [".github/**"]  # as the merge gate: a change to the gate or CI is an Ask
 CONFIG = ".github/coding-protocol.json"
 MAX_FILES = 3000  # GitHub stops listing a PR's files here; the gate then treats the PR as an Ask
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")  # a # or ## heading ends a ## section, as GitHub renders it
 
 
@@ -123,10 +124,30 @@ def on_ask_list(files, config_text):
     return [f for f in files if any(matches(f, g) for g in globs)]
 
 
+def lines_with_fences(body):
+    """Each line, and whether it's code inside a fence (where a # line is no heading)."""
+    fence = None
+    for line in body.splitlines():
+        opened = FENCE.match(line)
+        if fence:
+            if opened and opened.group(1)[0] == fence[0] and len(opened.group(1)) >= len(fence) \
+                    and not line[opened.end():].strip():
+                fence = None
+            yield line, True
+            continue
+        if opened:
+            fence = opened.group(1)
+        yield line, False
+
+
 def section_text(heading, body):
     """The text under an exact ## heading, template placeholders (HTML comments) removed."""
     lines = None
-    for line in body.splitlines():
+    for line, code in lines_with_fences(body):
+        if code:
+            if lines is not None:
+                lines.append(line)
+            continue
         if lines is None:
             lines = [] if line.rstrip() == heading else None
         elif SECTION_END.match(line):
@@ -137,7 +158,7 @@ def section_text(heading, body):
 
 
 def body_problems(label, body):
-    headings = {line.rstrip() for line in body.splitlines()}
+    headings = {line.rstrip() for line, code in lines_with_fences(body) if not code}
     wanted = {"ssa-show": "## Show", "ssa-ask": "## Ask"}.get(label)
     found = []
     if wanted and not section_text(wanted, body):
