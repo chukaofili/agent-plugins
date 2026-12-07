@@ -34,6 +34,7 @@ class FakeGh:
         self.issue_comments = issue_comments or {}
         self.writes = []
         self.fail_thumbs = False
+        self.fail_resolve = False
 
     def __call__(self, args, payload=None):
         if args[0] == "graphql":
@@ -42,6 +43,8 @@ class FakeGh:
                 self.writes.append(("unresolve", payload["variables"]["id"]))
                 return {"data": {}}
             if "resolveReviewThread" in query:
+                if self.fail_resolve:
+                    raise ssa.GhError("HTTP 502")
                 self.writes.append(("resolve", payload["variables"]["id"]))
                 for t in self.threads:
                     if t["id"] == payload["variables"]["id"]:
@@ -109,6 +112,23 @@ class Pending(Base):
         self.assertEqual([t["thread_id"] for t in ssa.pending("o/r", 7)["threads"]], ["T1", "T2"])
         ssa.confirm("o/r", 7, 2, HEAD)
         self.assertEqual([t["thread_id"] for t in ssa.pending("o/r", 7)["threads"]], ["T2"])
+
+    def test_a_thumbs_up_whose_resolve_failed_stays_listed(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed")])]))
+        fake.fail_resolve = True
+        with self.assertRaises(ssa.GhError):
+            ssa.confirm("o/r", 7, 2, HEAD)
+        [t1] = ssa.pending("o/r", 7)["threads"]
+        self.assertEqual((t1["thread_id"], t1["needs_resolve"], t1["acknowledged_id"]), ("T1", True, 2))
+        fake.fail_resolve = False
+        ssa.confirm("o/r", 7, 2, HEAD)  # the retry
+        self.assertEqual(ssa.pending("o/r", 7)["threads"], [])
+
+    def test_a_thanks_whose_resolve_failed_stays_listed(self):
+        self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed"),
+                                               comment(3, ME, ssa.THANKS)])]))
+        [t1] = ssa.pending("o/r", 7)["threads"]
+        self.assertEqual((t1["needs_resolve"], t1["acknowledged_id"], t1["replies"]), (True, 2, []))
 
     def test_a_reply_after_my_thumbs_up_is_new(self):
         self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR, thumbs=[ME]),
