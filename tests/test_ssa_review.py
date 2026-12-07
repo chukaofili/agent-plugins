@@ -27,8 +27,9 @@ class FakeGh:
 
     def __call__(self, args, payload=None):
         if args[0] == "graphql":
-            return {"data": {"viewer": {"login": ME}, "repository": {"pullRequest": {
-                "headRefOid": self.head, "baseRefName": "main", "body": self.body, "author": {"login": "chuka"},
+            # A stacked PR: its base is the stage below, not the default branch.
+            return {"data": {"viewer": {"login": ME}, "repository": {"defaultBranchRef": {"name": "main"}, "pullRequest": {
+                "headRefOid": self.head, "baseRefName": "feat/stage-1", "body": self.body, "author": {"login": "chuka"},
                 "labels": {"nodes": [{"name": n} for n in self.labels + ["merge-auto"]]},
                 "reviews": {"nodes": [{"author": {"login": ME}, "body": b} for b in self.my_reviews]
                             + [{"author": {"login": "other"}, "body": "**SSA: Show** · x"}]}}}}}
@@ -44,6 +45,7 @@ class FakeGh:
 
 class Base(unittest.TestCase):
     def use(self, fake):
+        self.fake = fake
         original = ssa.gh
         ssa.gh = fake
         self.addCleanup(setattr, ssa, "gh", original)
@@ -58,6 +60,7 @@ class Start(Base):
         self.assertEqual((out["label"], out["head"], out["section_present"]), ("show", HEAD, True))
         self.assertEqual((out["rounds_so_far"], out["max_review_rounds"], out["past_round_limit"]), (1, 1, True))
         self.assertEqual(out["first_line"], FIRST["show"])
+        self.assertEqual(out["section_fingerprint"], ssa.fingerprint("show", fake.body))
         self.assertEqual(fake.writes, [("POST", "/repos/o/r/issues/7/reactions", {"content": "eyes"})])
 
     def test_works_without_a_gate_config(self):
@@ -65,6 +68,15 @@ class Start(Base):
         out = ssa.start("o/r", 7)
         self.assertEqual((out["max_review_rounds"], out["past_round_limit"], out["section_present"]),
                          (None, False, None))
+
+    def test_the_round_limit_comes_from_the_default_branch_not_the_stack_base(self):
+        # The fake serves the config only for ?ref=main; reading the base would fail.
+        self.use(FakeGh(config={"max_review_rounds": 5}))
+        self.assertEqual(ssa.start("o/r", 7)["max_review_rounds"], 5)
+
+    def test_a_heading_with_only_a_placeholder_is_not_a_section(self):
+        self.use(FakeGh(body="## Show\n\n<!-- What should the reviewer look at? -->\n\n## Testing\nran it"))
+        self.assertFalse(ssa.start("o/r", 7)["section_present"])
 
     def test_a_section_must_use_the_exact_heading(self):
         self.use(FakeGh(labels=("ssa-ask",), body="### Ask\nIs this safe?"))
@@ -79,9 +91,13 @@ class Start(Base):
 
 
 class Submit(Base):
-    def review(self, event, body, comments=(), head=HEAD):
+    def review(self, event, body, comments=(), head=HEAD, section="from start"):
+        if section == "from start":  # what start handed out for the fake's current body
+            label = next(n for n in self.fake.labels)[4:] if self.fake.labels else None
+            section = ssa.fingerprint(label, self.fake.body)
         f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
-        json.dump({"head": head, "event": event, "body": body, "comments": list(comments)}, f)
+        json.dump({"head": head, "event": event, "body": body, "comments": list(comments),
+                   "section_fingerprint": section}, f)
         f.close()
         self.addCleanup(Path(f.name).unlink)
         return f.name
@@ -135,6 +151,16 @@ class Submit(Base):
         fake = self.use(FakeGh(**ask))
         ssa.submit("o/r", 7, self.review("REQUEST_CHANGES", FIRST["ask"], blocking))
         self.assertEqual(len(fake.writes), 1)
+
+    def test_no_approval_when_the_section_is_only_a_heading(self):
+        fake = self.use(FakeGh(body="## Show\n"))
+        self.refused(fake, self.review("APPROVE", FIRST["show"]))
+
+    def test_refuses_when_the_note_changed_after_start(self):
+        fake = self.use(FakeGh(labels=("ssa-ask",), body="## Ask\nIs it safe under load?"))
+        read = ssa.fingerprint("ask", "## Ask\nIs this the right seam?")  # the question the reviewer answered
+        self.refused(fake, self.review("APPROVE", FIRST["ask"], section=read))
+        self.refused(fake, self.review("APPROVE", FIRST["ask"], section=None))
 
     def test_no_approval_when_the_show_or_ask_section_is_missing(self):
         fake = self.use(FakeGh(body="no section"))
