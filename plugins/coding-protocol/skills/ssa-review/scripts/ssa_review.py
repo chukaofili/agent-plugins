@@ -27,6 +27,7 @@ import sys
 BLOCKING = "**Blocking:**"
 COMMENT_WORDS = 80
 LABELS = {"ssa-ship": "ship", "ssa-show": "show", "ssa-ask": "ask"}
+SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")  # a # or ## heading ends a ## section, as GitHub renders it
 EVENTS = {"ship": {"APPROVE", "COMMENT"}, "show": {"APPROVE", "COMMENT"},
           "ask": {"APPROVE", "COMMENT", "REQUEST_CHANGES"}}
 
@@ -92,7 +93,7 @@ def section(label, body):
     for line in body.splitlines():
         if lines is None:
             lines = [] if line.rstrip() == heading else None
-        elif line.startswith("## "):
+        elif SECTION_END.match(line):
             break
         else:
             lines.append(line)
