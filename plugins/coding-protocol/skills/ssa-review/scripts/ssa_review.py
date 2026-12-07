@@ -42,7 +42,6 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { defaultBranchRef { name } pullRequest(number: $number) {
     headRefOid baseRefName body author { login }
     labels(first: 50) { nodes { name } }
-    comments(last: 100) { nodes { body author { login } } }
     reviews(first: 100) { nodes { body author { login } } }
   } }
 }"""
@@ -83,7 +82,7 @@ def load_pr(repo, pr):
     return {"me": data["viewer"]["login"], "labels": labels,
             "label": LABELS[labels[0]] if len(labels) == 1 else None, "head": p["headRefOid"],
             "default": data["repository"]["defaultBranchRef"]["name"], "body": p["body"] or "",
-            "reviews": p["reviews"]["nodes"], "comments": p["comments"]["nodes"]}
+            "reviews": p["reviews"]["nodes"]}
 
 
 def is_mine(node, me):
@@ -101,10 +100,24 @@ def label_request(labels):
             "The `ssa-apply` skill says which one fits.\n\n" + NEEDS_LABEL)
 
 
+def asked_before(repo, pr, me):
+    """Whether my label ask is anywhere on the PR. Reads every page, oldest
+    first, stopping at the ask: on a busy PR it can be hundreds back."""
+    page = 1
+    while True:
+        batch = rest("GET", f"/repos/{repo}/issues/{pr}/comments?per_page=100&page={page}")
+        if any(NEEDS_LABEL in (c.get("body") or "") and
+               ((c.get("user") or {}).get("login") or "").lower() == me.lower() for c in batch):
+            return True
+        if len(batch) < 100:
+            return False
+        page += 1
+
+
 def ask_for_label(repo, pr, d):
     """Comment once asking for exactly one label. A webhook may call start
     again before anyone fixes the label; the marker keeps it to one ask."""
-    if any(NEEDS_LABEL in (c.get("body") or "") and is_mine(c, d["me"]) for c in d["comments"]):
+    if asked_before(repo, pr, d["me"]):
         posted = "already posted"
     else:
         rest("POST", f"/repos/{repo}/issues/{pr}/comments", {"body": label_request(d["labels"])})

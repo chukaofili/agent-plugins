@@ -31,7 +31,6 @@ class FakeGh:
             return {"data": {"viewer": {"login": ME}, "repository": {"defaultBranchRef": {"name": "main"}, "pullRequest": {
                 "headRefOid": self.head, "baseRefName": "feat/stage-1", "body": self.body, "author": {"login": "chuka"},
                 "labels": {"nodes": [{"name": n} for n in self.labels + ["merge-auto"]]},
-                "comments": {"nodes": [{"author": {"login": a}, "body": b} for a, b in self.comments[-100:]]},
                 "reviews": {"nodes": [{"author": {"login": ME}, "body": b} for b in self.my_reviews]
                             + [{"author": {"login": "other"}, "body": "**SSA: Show** · x"}]}}}}}
         method, path = args[1], args[2]
