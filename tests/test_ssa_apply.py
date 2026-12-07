@@ -125,12 +125,13 @@ class Audit(Base):
         cases = [[p, g] for p in ("db/migrations/0042.sql", "db/docs/guide.md", "migrations/1.sql", ".github/a.yml",
                                   "src/auth/x.ts", "src/auth/a/b.ts", "a/.env", "docs", "docs/a.md", "x/billing",
                                   "docs/fileq.md", "docs/file5.md", "docs/].md", "docs/[a].md",
-                                  "src/auth/login.ts", "src/docs/login.ts")
+                                  "src/auth/login.ts", "src/docs/login.ts", "src/😀.ts", "src/ab.ts", "src/abc.ts")
                  for g in ("**/migrations/**", "db/{migrations,seeds}/**", ".github/**", "src/auth/*.ts",
                            "**/.env", "docs/**", "**/billing/**", "**/*.{sql,md}", "{src,db}/**",
                            "docs/file[^0-9].md", "docs/file[!0-9].md", "docs/[]a].md", "docs/[[]a].md",
                            "src//auth/*.ts", "src/./auth/*.ts", "src/auth//*.ts", "**//auth/*.ts", "src/**/./*.ts",
-                           "./src/auth/*.ts", "/src/auth/*.ts", "src/auth/*.ts/")]
+                           "./src/auth/*.ts", "/src/auth/*.ts", "src/auth/*.ts/",
+                           "src/??.ts", "src/?.ts", "src/*.ts", "src/[😀].ts")]
         script = ("const {matchesGlob} = require('node:path');"
                   "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([p, g]) => matchesGlob(p, g))))")
         node = json.loads(subprocess.run(["node", "-e", script, json.dumps(cases)],
