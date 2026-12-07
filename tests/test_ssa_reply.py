@@ -17,7 +17,7 @@ HEAD = "abc123"
 def comment(cid, who, body="", at="2026-12-01T10:00:00Z", bot=False, thumbs=()):
     return {"databaseId": cid, "body": body, "createdAt": at,
             "author": {"login": who, "__typename": "Bot" if bot else "User"},
-            "reactions": {"nodes": [{"user": {"login": u}} for u in thumbs]}}
+            "reactionGroups": [{"content": "THUMBS_UP", "viewerHasReacted": ME in thumbs}] if thumbs else []}
 
 
 def thread(tid, comments, resolved=False, resolved_by=None):
@@ -63,7 +63,7 @@ class FakeGh:
             for t in self.threads:
                 for c in t["comments"]["nodes"]:
                     if c["databaseId"] == cid:
-                        c["reactions"]["nodes"].append({"user": {"login": ME}})
+                        c["reactionGroups"] = [{"content": "THUMBS_UP", "viewerHasReacted": True}]
         return {"id": 999}
 
 

@@ -126,10 +126,13 @@ Each command prints JSON.
 |---|---|
 | Find what needs an answer | `ssa_reply.py pending OWNER/REPO PR` |
 | 👀 as you start checking | `ssa_reply.py look OWNER/REPO PR COMMENT_ID` (add `--conversation` outside a thread) |
-| The fix holds | `ssa_reply.py confirm OWNER/REPO PR REPLY_ID` (`--rereview` only in a re-review) |
+| The fix holds | `ssa_reply.py confirm OWNER/REPO PR REPLY_ID --head SHA` (`--rereview` only in a re-review) |
 | Reopen an incomplete fix | `ssa_reply.py reopen OWNER/REPO PR THREAD_ID` |
 | Post a reply | `ssa_reply.py reply OWNER/REPO PR reply.md [--in-reply-to COMMENT_ID]` |
 
+`--head` is the commit you checked the fix at; `confirm` refuses if the PR
+has moved since. A reply you gave 👍 counts as answered, so `pending` stops
+listing it; a thread the author resolved without your 👍 still shows.
 `pending` returns bot comments flagged `"bot": true` instead of dropping
 them: skip a CI or deploy notice, but answer a reviewer bot's finding.
 A refused step exits 1 with the reason. Don't work around it by hand. No

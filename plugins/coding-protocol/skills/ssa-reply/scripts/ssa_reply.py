@@ -9,9 +9,10 @@ exit 1 with {"refused": "..."}. A GitHub error exits 2 with {"error": "..."}.
                                   threads (resolved ones too) and mentions
   look    REPO PR COMMENT [--conversation]
                                   👀 on a comment, as soon as you start checking
-  confirm REPO PR COMMENT [--rereview]
-                                  the fix holds: 👍 on the reply (a thanks reply
-                                  if that fails), then resolve the thread if open
+  confirm REPO PR COMMENT --head SHA [--rereview]
+                                  the fix holds at SHA, the head you checked: 👍
+                                  on the reply (a thanks reply if that fails),
+                                  then resolve the thread if open
   reopen  REPO PR THREAD          unresolve your thread, only if the PR's author
                                   resolved it
   reply   REPO PR BODY_FILE [--in-reply-to COMMENT]
@@ -35,7 +36,8 @@ query($owner: String!, $name: String!, $number: Int!) {
     author { login } headRefOid
     reviewThreads(first: 100) { pageInfo { hasNextPage } nodes {
       id isResolved resolvedBy { login }
-      comments(first: 100) { nodes { databaseId body createdAt author { __typename login } } } } }
+      comments(first: 100) { nodes { databaseId body createdAt author { __typename login }
+        reactionGroups { content viewerHasReacted } } } } }
     comments(last: 100) { nodes { databaseId body createdAt author { __typename login } } }
     reviews(last: 100) { nodes { submittedAt author { login } } }
   } }
@@ -80,6 +82,12 @@ def is_bot(node):
     return author.get("__typename") == "Bot" or login(node).endswith("[bot]")
 
 
+def i_thumbed(node):
+    """Whether the viewer (the reviewer gh is signed in as) reacted 👍."""
+    return any(g.get("content") == "THUMBS_UP" and g.get("viewerHasReacted")
+               for g in (node or {}).get("reactionGroups") or [])
+
+
 def load_pr(repo, pr):
     owner, name = repo.split("/", 1)
     data = graphql(PR_QUERY, owner=owner, name=name, number=pr)
@@ -117,10 +125,13 @@ def pending(repo, pr):
         cs = t["comments"]
         if not cs or login(cs[0]).lower() != me:
             continue
-        last_mine = max(i for i, c in enumerate(cs) if login(c).lower() == me)
+        # Answered up to my last comment or my last 👍 (confirm's
+        # acknowledgement). Resolving alone answers nothing: the author may
+        # have resolved a reply I haven't checked.
+        answered = max(i for i, c in enumerate(cs) if login(c).lower() == me or i_thumbed(c))
         # Bots stay in, flagged: a reviewer bot's finding gets an answer, a CI
         # notice doesn't, and only the caller can tell them apart.
-        replies = cs[last_mine + 1:]
+        replies = cs[answered + 1:]
         if replies:
             threads.append({"thread_id": t["id"], "root_id": cs[0]["databaseId"], "resolved": t["resolved"],
                             "resolved_by": t["resolved_by"], "blocking": cs[0]["body"].startswith(BLOCKING),
@@ -149,8 +160,10 @@ def look(repo, pr, comment_id, kind="review"):
     return {"reacted": "eyes", "comment_id": comment_id}
 
 
-def confirm(repo, pr, comment_id, rereview=False):
+def confirm(repo, pr, comment_id, head, rereview=False):
     d = load_pr(repo, pr)
+    if head != d["head"]:
+        raise Refused(f"the PR moved from {head} to {d['head']} since you checked; check the new head")
     t = find_thread(d, comment_id)
     root = t["comments"][0]
     if login(root).lower() != d["me"].lower():
@@ -227,6 +240,7 @@ def main(argv=None):
         if name in ("look", "confirm"):
             p.add_argument("comment", type=int)
     sub.choices["look"].add_argument("--conversation", action="store_true")
+    sub.choices["confirm"].add_argument("--head", required=True, help="the head SHA you checked the fix at")
     sub.choices["confirm"].add_argument("--rereview", action="store_true")
     sub.choices["reopen"].add_argument("thread")
     sub.choices["reply"].add_argument("body_file")
@@ -238,7 +252,7 @@ def main(argv=None):
         elif a.command == "look":
             out = look(a.repo, a.pr, a.comment, "conversation" if a.conversation else "review")
         elif a.command == "confirm":
-            out = confirm(a.repo, a.pr, a.comment, a.rereview)
+            out = confirm(a.repo, a.pr, a.comment, a.head, a.rereview)
         elif a.command == "reopen":
             out = reopen(a.repo, a.pr, a.thread)
         else:
