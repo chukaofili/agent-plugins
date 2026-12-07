@@ -192,8 +192,8 @@ to what is new in the Show note or Ask question, and say the rest stands.
 
 ## The review
 
-One review per pass. Inline comments are one point each, under about 80
-words, on lines in the diff. A Ship review's body is only the first line
+One review per pass. Inline comments are one point each, 80 words at
+most, on lines in the diff. A Ship review's body is only the first line
 below. Show and Ask bodies:
 
 ```markdown
@@ -225,3 +225,20 @@ The migration drops `orders.legacy_id`; the old code still reads it.
 ```
 
 Then the merge label, after the verdict (see `merge-gate`).
+
+## The script
+
+If `scripts/ssa_review.py` sits next to this file and `python3` and `gh` are
+available, use it to start and to post. It checks what this skill asks for,
+and refuses a review that breaks it. Each command prints JSON.
+
+| Step | Command |
+|---|---|
+| Before you start: label, pinned head, section, rounds, 👀 | `ssa_review.py start OWNER/REPO PR` |
+| Post the review | `ssa_review.py submit OWNER/REPO PR review.json` |
+
+`review.json` holds `head` (from `start`), `event` (`APPROVE`, `COMMENT` or
+`REQUEST_CHANGES`), `body`, and `comments` as `{"path", "line", "body"}`.
+`start` gives you the exact first line the body needs. A refused step exits 1
+with the reason; fix the review rather than posting it another way. No
+script, or no Python? Do the same checks by hand with `gh`.
