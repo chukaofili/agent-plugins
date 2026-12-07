@@ -31,10 +31,14 @@ class FakeGh:
             return {"data": {"viewer": {"login": ME}, "repository": {"defaultBranchRef": {"name": "main"}, "pullRequest": {
                 "headRefOid": self.head, "baseRefName": "feat/stage-1", "body": self.body, "author": {"login": "chuka"},
                 "labels": {"nodes": [{"name": n} for n in self.labels + ["merge-auto"]]},
-                "comments": {"nodes": [{"author": {"login": a}, "body": b} for a, b in self.comments]},
+                "comments": {"nodes": [{"author": {"login": a}, "body": b} for a, b in self.comments[-100:]]},
                 "reviews": {"nodes": [{"author": {"login": ME}, "body": b} for b in self.my_reviews]
                             + [{"author": {"login": "other"}, "body": "**SSA: Show** · x"}]}}}}}
         method, path = args[1], args[2]
+        if method == "GET" and "/issues/7/comments" in path:
+            page = int(path.rsplit("page=", 1)[1])
+            self.pages_read = getattr(self, "pages_read", 0) + 1
+            return [{"user": {"login": a}, "body": b} for a, b in self.comments[(page - 1) * 100:page * 100]]
         if method == "GET":
             if self.config is None:
                 raise ssa.GhError("HTTP 404")
@@ -116,6 +120,19 @@ class Start(Base):
         # Someone else quoting the marker doesn't count as my ask.
         fake = self.use(FakeGh(labels=(), comments=[("chuka", "> " + ssa.NEEDS_LABEL)]))
         self.assertEqual(ssa.start("o/r", 7)["comment"], "posted")
+
+    def test_finds_an_ask_that_newer_comments_pushed_out_of_view(self):
+        # A busy PR: 150 comments since the ask, which sits on the first page.
+        chatter = [("chuka", f"comment {i}") for i in range(150)]
+        fake = self.use(FakeGh(labels=(), comments=[(ME, ssa.NEEDS_LABEL)] + chatter))
+        self.assertEqual(ssa.start("o/r", 7)["comment"], "already posted")
+        self.assertEqual(fake.writes, [])
+        self.assertEqual(fake.pages_read, 1)  # stops at the page with the marker
+
+    def test_reads_every_page_before_posting(self):
+        fake = self.use(FakeGh(labels=(), comments=[("chuka", f"comment {i}") for i in range(250)]))
+        self.assertEqual(ssa.start("o/r", 7)["comment"], "posted")
+        self.assertEqual(fake.pages_read, 3)
 
     def test_main_exits_zero_when_it_asks_for_a_label(self):
         self.use(FakeGh(labels=()))
