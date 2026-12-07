@@ -71,8 +71,10 @@ fixes it.").
     be added, reply "Thanks, that fixes it." instead. Resolve the thread if
     the author hasn't. Add a note only if there's something worth saying.
   - It's incomplete, or the concern is still there: don't react 👍 or
-    resolve. Reply with what's missing. If the author already resolved the
-    thread, unresolve it, so what's still open stays visible.
+    resolve. Reply with what's missing. If the PR's author resolved your
+    thread (`resolvedBy` matches the PR author), unresolve it, so what's
+    still open stays visible. If someone else resolved it, or you can't
+    tell who did, leave it resolved.
   - A **Blocking:** thread is cleared only by a re-review, which checks the
     fix at a pinned head (see `ssa-review`). Reply with what you see, and
     that the re-review will clear it.
@@ -116,13 +118,15 @@ summary. A marker on the inline comment would make the Show a gate.
 ## Commands
 
 ```bash
-# Threads: the id resolving needs, the first comment's id, and which
-# comments are yours (viewerDidAuthor). Past 100 threads, page with `after`.
+# Threads: the id resolving needs, who resolved each one, the PR's author,
+# the first comment's id, and which comments are yours (viewerDidAuthor).
+# Past 100 threads, page with `after`.
 gh api graphql -F o=OWNER -F r=REPO -F n=PR -f query='
   query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){
-    pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved
-      comments(first:50){nodes{databaseId viewerDidAuthor author{login}
-        body path line}} isOutdated}}}}}'
+    pullRequest(number:$n){author{login}
+      reviewThreads(first:100){nodes{id isResolved resolvedBy{login}
+        comments(first:50){nodes{databaseId viewerDidAuthor author{login}
+          body path line}} isOutdated}}}}}'
 
 # Reply in a review thread (COMMENT_ID is the thread's first comment)
 gh api repos/OWNER/REPO/pulls/PR/comments/COMMENT_ID/replies -F body=@reply.md
@@ -139,7 +143,8 @@ gh api repos/OWNER/REPO/pulls/comments/REPLY_ID/reactions -f content=+1
 gh api graphql -F id=THREAD_ID -f query='
   mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}'
 
-# Unresolve one the author resolved before the fix was complete
+# Unresolve a thread you started that the PR's author resolved before the
+# fix was complete
 gh api graphql -F id=THREAD_ID -f query='
   mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{isResolved}}}'
 ```
