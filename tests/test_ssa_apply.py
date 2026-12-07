@@ -142,7 +142,8 @@ class Audit(Base):
 
     def test_a_heading_alone_or_a_placeholder_is_not_a_section(self):
         self.use(git=FakeGit(["README.md"]))
-        for draft in ("## Show\n", "## Show\n\n<!-- What should the reviewer look at? -->\n\n## Testing\nran it"):
+        for draft in ("## Show\n", "## Show\n\n<!-- What should the reviewer look at? -->\n\n## Testing\nran it",
+                      "## Show\n# Testing\nran it"):
             self.assertTrue(ssa.audit("main", "ssa-show", self.body_file(draft))["body_problems"], draft)
 
     def test_checks_the_body_carries_the_labels_section(self):
