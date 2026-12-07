@@ -105,7 +105,7 @@ approval, so a marker on the comment would only repeat it.
 <details><summary>For Agents:</summary>
 
 `ssa-review/SKILL.md:70` makes a finding that must be dealt with first a
-Comment verdict, and `:203` puts what would turn it into an approval in the
+Comment verdict, and `:233` puts what would turn it into an approval in the
 summary. A marker on the inline comment would make the Show a gate.
 
 </details>

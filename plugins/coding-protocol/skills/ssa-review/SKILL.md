@@ -255,8 +255,9 @@ A risk area looks like this:
 ```markdown
 <details><summary>Rollback: 1 blocking</summary>
 
-If we roll this back, the orders page breaks. The migration deletes the
-`orders.legacy_id` column, and the old code still reads it. Putting the
+If we roll this back, the orders page breaks. The migration at
+`db/migrations/0042_drop_legacy_id.sql:3` deletes the `orders.legacy_id`
+column, and the old code still reads it. Putting the
 column back wouldn't help, because its values would be gone. Keep the column
 and its data until we can no longer roll back to the old code.
 
