@@ -123,9 +123,11 @@ class Audit(Base):
     @unittest.skipUnless(shutil.which("node"), "needs node, as the merge gate does")
     def test_agrees_with_the_gates_own_matcher(self):
         cases = [[p, g] for p in ("db/migrations/0042.sql", "db/docs/guide.md", "migrations/1.sql", ".github/a.yml",
-                                  "src/auth/x.ts", "src/auth/a/b.ts", "a/.env", "docs", "docs/a.md", "x/billing")
+                                  "src/auth/x.ts", "src/auth/a/b.ts", "a/.env", "docs", "docs/a.md", "x/billing",
+                                  "docs/fileq.md", "docs/file5.md", "docs/].md", "docs/[a].md")
                  for g in ("**/migrations/**", "db/{migrations,seeds}/**", ".github/**", "src/auth/*.ts",
-                           "**/.env", "docs/**", "**/billing/**", "**/*.{sql,md}", "{src,db}/**")]
+                           "**/.env", "docs/**", "**/billing/**", "**/*.{sql,md}", "{src,db}/**",
+                           "docs/file[^0-9].md", "docs/file[!0-9].md", "docs/[]a].md", "docs/[[]a].md")]
         script = ("const {matchesGlob} = require('node:path');"
                   "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([p, g]) => matchesGlob(p, g))))")
         node = json.loads(subprocess.run(["node", "-e", script, json.dumps(cases)],
@@ -133,7 +135,7 @@ class Audit(Base):
         self.assertEqual([ssa.matches(p, g) for p, g in cases], node)
 
     def test_refuses_a_pattern_it_cannot_match_like_the_gate(self):
-        for glob in ("+(a|b).ts", "migrations/v{1..3}/**", "x/{a..c}/*"):
+        for glob in ("+(a|b).ts", "migrations/v{1..3}/**", "x/{a..c}/*", "docs/[[:alpha:]].md", "docs/\\*.md"):
             with self.assertRaises(ssa.Refused, msg=glob):
                 ssa.matches("migrations/v2/a.sql", glob)
 
