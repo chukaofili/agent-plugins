@@ -7,6 +7,57 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.1.0 — 2026-12-07
+
+### Upgrading from 3.0
+
+1. Update the skills (reinstall the plugin, or `npx skills add` again).
+2. Run `setup` in each repo to refresh the `AGENTS.md` core with the
+   wider AI-attribution rule. Until then a repo keeps the old wording,
+   which covers commits only.
+
+### Added
+- **`summarise`,** a skill that explains the current work simply: what
+  and why, one real example, where it stands and what's next, in under
+  200 words. It compares against the PR's base branch, or the default
+  branch when there's no PR.
+  ([#73](https://github.com/chukaofili/agent-plugins/pull/73))
+- **Scripts for the SSA skills.** `ssa-apply`, `ssa-review` and
+  `ssa-reply` each ship a Python script (standard library only) that does
+  the GitHub steps and refuses what the skill forbids. Each skill uses its
+  script when it's there and `python3` is available, and the same steps by
+  hand when not.
+  - `ssa_apply.py` checks the ask list the way the merge gate does,
+    default-branch config, renamed files and the gate's glob rules
+    included, and sets exactly one label, with a reason for a relabel.
+    ([#79](https://github.com/chukaofili/agent-plugins/pull/79))
+  - `ssa_review.py` pins the head, checks the verdict fits the label and
+    the first line, refuses approval with an empty Show or Ask section, and
+    refuses to post if the PR or its note changed since the review started.
+    ([#78](https://github.com/chukaofili/agent-plugins/pull/78))
+  - `ssa_reply.py` lists replies that need an answer, reacts 👀 and 👍,
+    resolves a thread only at the head you checked, and reopens one only
+    when the PR's author resolved it.
+    ([#77](https://github.com/chukaofili/agent-plugins/pull/77))
+
+### Changed
+- **No AI attribution anywhere, not just commits.** The `AI attribution`
+  gate now covers PR titles and descriptions, reviews and comments too.
+  With `none`, agents add no trailer, footer or sign-off, even when their
+  harness asks for one.
+  ([#74](https://github.com/chukaofili/agent-plugins/pull/74))
+- **Reviews and replies are written in plain words,** with exact details
+  kept: short sentences, one idea each, an example only where it helps.
+  The review summary is 2–4 plain sentences. Replies keep their "For
+  Agents:" fold for the full detail.
+  ([#75](https://github.com/chukaofili/agent-plugins/pull/75))
+- **The reviewer reacts to replies.** 👀 when it starts checking an
+  author's reply, then 👍 once the fix holds ("Thanks, that fixes it." if
+  the reaction fails). It answers replies in threads the author already
+  resolved, and reopens a thread the author resolved if the fix is
+  incomplete.
+  ([#76](https://github.com/chukaofili/agent-plugins/pull/76))
+
 ## 3.0.1 — 2026-12-02
 
 ### Changed
