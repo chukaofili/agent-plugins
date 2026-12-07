@@ -170,6 +170,13 @@ class Submit(Base):
         self.refused(fake, self.review("APPROVE", FIRST["ask"], section=read))
         self.refused(fake, self.review("APPROVE", FIRST["ask"], section=None))
 
+    def test_a_hash_line_in_a_code_fence_is_part_of_the_note(self):
+        note = "## Show\nThe retry:\n\n{fence}sh\n# Retry example\nrun --attempts {n}\n{fence}\n\n# Testing\nran it"
+        for fence in ("```", "~~~"):
+            fake = self.use(FakeGh(body=note.format(fence=fence, n=3)))
+            read = ssa.fingerprint("show", note.format(fence=fence, n=1))  # the example the reviewer read
+            self.refused(fake, self.review("APPROVE", FIRST["show"], section=read))
+
     def test_no_approval_when_the_show_or_ask_section_is_missing(self):
         fake = self.use(FakeGh(body="no section"))
         self.refused(fake, self.review("APPROVE", FIRST["show"]))
