@@ -115,6 +115,24 @@ summary. A marker on the inline comment would make the Show a gate.
 </details>
 ```
 
+## The script
+
+If `scripts/ssa_reply.py` sits next to this file and `python3` and `gh` are
+available, use it for the GitHub steps. It applies the rules above for you,
+and refuses a step they forbid, such as resolving a thread you didn't start.
+Each command prints JSON.
+
+| Step | Command |
+|---|---|
+| Find what needs an answer | `ssa_reply.py pending OWNER/REPO PR` |
+| 👀 as you start checking | `ssa_reply.py look OWNER/REPO PR COMMENT_ID` (add `--conversation` outside a thread) |
+| The fix holds | `ssa_reply.py confirm OWNER/REPO PR REPLY_ID` (`--rereview` only in a re-review) |
+| Reopen an incomplete fix | `ssa_reply.py reopen OWNER/REPO PR THREAD_ID` |
+| Post a reply | `ssa_reply.py reply OWNER/REPO PR reply.md [--in-reply-to COMMENT_ID]` |
+
+A refused step exits 1 with the reason. Don't work around it by hand. No
+script, or no Python? Use the commands below; the rules are the same.
+
 ## Commands
 
 ```bash
