@@ -192,6 +192,12 @@ class Submit(Base):
         fake = self.use(FakeGh(body=body))
         self.refused(fake, self.review("APPROVE", FIRST["show"]))
 
+    def test_any_edit_to_the_note_counts_even_inside_a_code_span(self):
+        note = "## Show\nReview `<!-- Retry attempts: {n} -->`.\n\n# Testing\nran it"
+        fake = self.use(FakeGh(body=note.format(n=3)))
+        read = ssa.fingerprint("show", note.format(n=1))  # the note the reviewer read
+        self.refused(fake, self.review("APPROVE", FIRST["show"], section=read))
+
     def test_no_approval_when_the_show_or_ask_section_is_missing(self):
         fake = self.use(FakeGh(body="no section"))
         self.refused(fake, self.review("APPROVE", FIRST["show"]))
