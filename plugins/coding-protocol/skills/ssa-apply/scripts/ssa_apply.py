@@ -2,7 +2,10 @@
 """The mechanical steps of the ssa-apply skill: the ask list and the label.
 
 Needs Python 3 (standard library only); `audit` needs `git`, `label` needs
-the `gh` CLI. Every command prints JSON. A step the skill forbids is
+the `gh` CLI. With `node` 22.5 or later installed, the ask list is matched
+by the merge gate's own matcher (path.matchesGlob); without it, by a Python
+copy that refuses the patterns it can't match the same way. Every command
+prints JSON, and says which matcher answered. A step the skill forbids is
 refused: exit 1 with {"refused": "..."}. A git or GitHub error exits 2.
 
   audit [--base BASE] [--label LABEL --body-file FILE]
@@ -22,6 +25,7 @@ import base64
 import fnmatch
 import json
 import re
+import shutil
 import subprocess
 import sys
 
@@ -100,6 +104,7 @@ def expand(glob):
 
 
 def matches(path, glob):
+    """The Python copy of the gate's matcher, for when node can't answer."""
     # Syntax the gate's matcher reads one way and fnmatch another: extglobs,
     # brace ranges, POSIX classes such as [[:alpha:]], backslash escapes and
     # .. segments, which Node resolves.
@@ -143,9 +148,46 @@ def ask_paths(config_text):
     return ALWAYS_ASK + listed
 
 
+# Reads [[path, glob], ...] on stdin, prints whether each matches, with the
+# function the merge gate uses.
+NODE_MATCH = ("const {matchesGlob} = require('node:path');"
+              "const pairs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));"
+              "process.stdout.write(JSON.stringify(pairs.map(([p, g]) => matchesGlob(p, g))));")
+
+
+def find_node():
+    return shutil.which("node")  # the tests swap this out
+
+
+def node_matches(pairs):
+    """The gate's own answers, or None when node is missing or can't give
+    them (older than 22.5, which has no path.matchesGlob)."""
+    node = find_node()
+    if not node:
+        return None
+    try:
+        proc = subprocess.run([node, "-e", NODE_MATCH], input=json.dumps(pairs),
+                              capture_output=True, text=True, timeout=60)
+        answers = json.loads(proc.stdout) if proc.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    ok = isinstance(answers, list) and len(answers) == len(pairs) and all(isinstance(a, bool) for a in answers)
+    return answers if ok else None
+
+
 def on_ask_list(files, config_text):
+    """The files on the ask list, and which matcher said so: "node" (the
+    gate's own), "python" (the copy, when node can't answer), or None when
+    no files changed."""
     globs = ask_paths(config_text)
-    return [f for f in files if any(matches(f, g) for g in globs)]
+    pairs = [[f, g] for f in files for g in globs]
+    if not pairs:
+        return [], None  # nothing changed, nothing to match
+    answers = node_matches(pairs)
+    if answers is not None:
+        hit = {f for (f, _), yes in zip(pairs, answers) if yes}
+        return [f for f in files if f in hit], "node"
+    return [f for f in files if any(matches(f, g) for g in globs)], "python"
 
 
 def visible_lines(body):
@@ -226,9 +268,9 @@ def audit(base="main", label=None, body_file=None):
     # path too, as the gate checks both ends of a rename.
     files = [f for f in git(["diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"]).split("\0") if f]
     config_text = local_policy()
-    matched = on_ask_list(files, config_text)
+    matched, matcher = on_ask_list(files, config_text)
     out = {"changed_files": len(files), "ask_paths_matched": matched,
-           "forced_label": "ssa-ask" if matched else None}
+           "forced_label": "ssa-ask" if matched else None, "matcher": matcher}
     if label:
         with open(body_file, encoding="utf-8") as f:
             out["body_problems"] = body_problems(label, f.read())
@@ -264,7 +306,7 @@ def label(repo, pr, wanted, reason=None):
         found = None
     config_text = base64.b64decode(found["content"]).decode() if found else None
     files = pr_files(repo, pr)
-    matched = on_ask_list(files or [], config_text)
+    matched, matcher = on_ask_list(files or [], config_text)
     problems = []
     if files is None and wanted != "ssa-ask":
         problems.append(f"GitHub lists only the first {MAX_FILES} files, so the gate needs ssa-ask")
@@ -283,7 +325,7 @@ def label(repo, pr, wanted, reason=None):
     if relabel:
         rest("POST", f"/repos/{repo}/issues/{pr}/comments",
              {"body": f"Relabelled `{relabel[0]}` → `{wanted}`: {reason}"})
-    return {"label": wanted, "was": current, "ask_paths_matched": matched}
+    return {"label": wanted, "was": current, "ask_paths_matched": matched, "matcher": matcher}
 
 
 def main(argv=None):
