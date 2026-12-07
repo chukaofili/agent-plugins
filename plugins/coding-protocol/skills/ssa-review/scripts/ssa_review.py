@@ -86,7 +86,8 @@ def first_line(label, head):
 
 
 def visible_lines(body):
-    """Each line as GitHub shows it, as (text, in_code). One scan tracks
+    """Each line, raw and as GitHub shows it, as (raw, text, in_code); text
+    is None for a line hidden whole. One scan tracks
     both HTML comments and code fences: a comment outside a fence is hidden
     whole, fences and headings inside it included; inside a fence a comment
     or a # line is code."""
@@ -97,12 +98,13 @@ def visible_lines(body):
             if closed and closed.group(1)[0] == fence[0] and len(closed.group(1)) >= len(fence) \
                     and not line[closed.end():].strip():
                 fence = None
-            yield line, True
+            yield line, line, True
             continue
         text = line
         if in_comment:
             end = text.find("-->")
             if end < 0:
+                yield line, None, False
                 continue
             text, in_comment = text[end + 3:], False
         text = re.sub(r"<!--.*?-->", "", text)
@@ -112,32 +114,43 @@ def visible_lines(body):
         fenced = FENCE.match(text)
         if fenced:
             fence = fenced.group(1)
-        yield text, False
+        yield line, text, False
 
 
-def section(label, body):
-    """The text under the label's exact ## heading, as GitHub shows it:
-    template placeholders (HTML comments outside code fences) removed. None
-    for a Ship, a missing heading or no text."""
+def section_lines(label, body):
+    """The lines under the label's exact ## heading, as (raw, shown) pairs,
+    up to the next # or ## heading GitHub shows. None for a Ship or a
+    missing heading."""
     if label == "ship":
         return None
     heading, lines = f"## {label.capitalize()}", None
-    for text, code in visible_lines(body):
+    for raw, text, code in visible_lines(body):
         if lines is None:
-            if not code and text.rstrip() == heading:
+            if text is not None and not code and text.rstrip() == heading:
                 lines = []
-        elif not code and SECTION_END.match(text):
+        elif text is not None and not code and SECTION_END.match(text):
             break
         else:
-            lines.append(text)
-    text = "\n".join(lines or []).strip()
+            lines.append((raw, text))
+    return lines
+
+
+def section(label, body):
+    """The note as GitHub shows it, template placeholders (HTML comments
+    outside code fences) removed. None for a Ship, a missing heading or no
+    text: this decides whether there's a note at all."""
+    lines = section_lines(label, body)
+    text = "\n".join(t for _, t in lines or [] if t is not None).strip()
     return text or None
 
 
 def fingerprint(label, body):
-    """Ties a review to the note it answered: submit refuses if it changed."""
-    text = section(label, body)
-    return hashlib.sha256(text.encode()).hexdigest()[:16] if text else None
+    """Ties a review to the note it answered: submit refuses if it changed.
+    It hashes the raw text, so any edit counts, hidden or shown."""
+    lines = section_lines(label, body)
+    if lines is None:
+        return None
+    return hashlib.sha256("\n".join(r for r, _ in lines).strip().encode()).hexdigest()[:16]
 
 
 def section_present(label, body):

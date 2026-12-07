@@ -182,9 +182,9 @@ class Submit(Base):
         fake = self.use(FakeGh(body=note.format(n=3)))
         read = ssa.fingerprint("show", note.format(n=1))  # the example the reviewer read
         self.refused(fake, self.review("APPROVE", FIRST["show"], section=read))
-        # A placeholder outside the fence is still not part of the note.
-        self.assertEqual(ssa.fingerprint("show", note.format(n=3)),
-                         ssa.fingerprint("show", note.format(n=3).replace("<!-- placeholder -->", "")))
+        # A placeholder outside the fence is still not part of the note as shown.
+        self.assertEqual(ssa.section("show", note.format(n=3)),
+                         ssa.section("show", note.format(n=3).replace("<!-- placeholder -->", "")))
 
     def test_a_fence_inside_a_hidden_placeholder_is_not_a_note(self):
         # GitHub hides the whole comment, fence and all: the Show section is empty.

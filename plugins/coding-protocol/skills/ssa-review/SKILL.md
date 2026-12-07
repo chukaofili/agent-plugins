@@ -241,8 +241,8 @@ and refuses a review that breaks it. Each command prints JSON.
 `event` (`APPROVE`, `COMMENT` or `REQUEST_CHANGES`), `body`, and `comments`
 as `{"path", "line", "body"}`. `start` gives you the exact first line the
 body needs. The fingerprint ties your review to the Show note or Ask
-question you read: if the author edits it, `submit` refuses, and you start
-again. A section with only a heading or template placeholder counts as
+question you read: if the author edits it at all, hidden text included,
+`submit` refuses, and you start again. A section with only a heading or template placeholder counts as
 missing. The 80 words of an inline comment include its `nit:` or
 `suggestion:`. A refused step exits 1
 with the reason; fix the review rather than posting it another way. No
