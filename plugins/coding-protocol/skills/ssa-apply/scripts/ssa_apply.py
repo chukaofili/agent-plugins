@@ -101,11 +101,22 @@ def expand(glob):
 
 def matches(path, glob):
     # Syntax the gate's matcher reads one way and fnmatch another: extglobs,
-    # brace ranges, POSIX classes such as [[:alpha:]] and backslash escapes.
-    if re.search(r"[+@!?*]\(|\{[^{}]*\.\.[^{}]*\}|\[:|\\", glob):
+    # brace ranges, POSIX classes such as [[:alpha:]], backslash escapes and
+    # .. segments, which Node resolves.
+    if re.search(r"[+@!?*]\(|\{[^{}]*\.\.[^{}]*\}|\[:|\\|(^|/)\.\.(/|$)", glob):
         raise Refused(f"ask_paths has {glob!r}, which this script can't match the way the gate does; "
                       "check the ask list by hand")
-    return any(_match(path.split("/"), g.split("/")) for g in expand(glob))
+    return any(_match(path.split("/"), segments(g)) for g in expand(glob))
+
+
+def segments(glob):
+    """Split on /, dropping empty and . segments between the first and last,
+    as Node does (src//auth and src/./auth are src/auth). A leading ./ or /
+    and a trailing / stay, and match nothing, as in Node."""
+    parts = glob.split("/")
+    if len(parts) < 3:
+        return parts
+    return [parts[0]] + [p for p in parts[1:-1] if p not in ("", ".")] + [parts[-1]]
 
 
 def ask_paths(config_text):

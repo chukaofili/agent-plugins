@@ -241,7 +241,7 @@ default branch, as the gate does; `--base` only sets where the diff starts.
 A config that can't be read or parsed is an error, not an empty list, and a
 pattern the script can't match like the gate (an extglob such as `+(a|b)`,
 a range such as `{1..3}`, a POSIX class such as `[[:alpha:]]`, or a
-backslash escape) is refused, so check those by hand. A renamed
+backslash escape, or a `..` segment) is refused, so check those by hand. A renamed
 file counts at both its old and new path, as it does for the gate. A match in `ask_paths_matched` makes
 the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
 A refused step exits 1 with the reason. No script, or no Python? Do the
