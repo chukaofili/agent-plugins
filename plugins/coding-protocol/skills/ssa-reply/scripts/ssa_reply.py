@@ -118,19 +118,20 @@ def pending(repo, pr):
         if not cs or login(cs[0]).lower() != me:
             continue
         last_mine = max(i for i, c in enumerate(cs) if login(c).lower() == me)
-        replies = [c for c in cs[last_mine + 1:] if not is_bot(c)]
+        # Bots stay in, flagged: a reviewer bot's finding gets an answer, a CI
+        # notice doesn't, and only the caller can tell them apart.
+        replies = cs[last_mine + 1:]
         if replies:
             threads.append({"thread_id": t["id"], "root_id": cs[0]["databaseId"], "resolved": t["resolved"],
                             "resolved_by": t["resolved_by"], "blocking": cs[0]["body"].startswith(BLOCKING),
-                            "replies": [{"id": c["databaseId"], "author": login(c), "body": c["body"]}
-                                        for c in replies]})
+                            "replies": [{"id": c["databaseId"], "author": login(c), "body": c["body"],
+                                         "bot": is_bot(c)} for c in replies]})
     mine = [c["createdAt"] for c in d["conversation"] if login(c).lower() == me]
     mine += [r["submittedAt"] for r in d["reviews"] if login(r).lower() == me and r.get("submittedAt")]
     since = max(mine, default="")
-    conversation = [{"id": c["databaseId"], "author": login(c), "body": c["body"]}
+    conversation = [{"id": c["databaseId"], "author": login(c), "body": c["body"], "bot": is_bot(c)}
                     for c in d["conversation"]
-                    if c["createdAt"] > since and login(c).lower() != me and not is_bot(c)
-                    and mentions(c["body"], d["me"])]
+                    if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"])]
     return {"pr_author": d["author"], "head": d["head"], "threads_truncated": d["truncated"],
             "threads": threads, "conversation": conversation}
 
@@ -154,8 +155,9 @@ def confirm(repo, pr, comment_id, rereview=False):
     root = t["comments"][0]
     if login(root).lower() != d["me"].lower():
         raise Refused("you didn't start this thread; never resolve someone else's")
-    if root["databaseId"] == comment_id:
-        raise Refused("confirm the author's reply, not your own comment")
+    picked = next(c for c in t["comments"] if c["databaseId"] == comment_id)
+    if login(picked).lower() == d["me"].lower():
+        raise Refused("that comment is yours; confirm the reply that says it's fixed")
     if root["body"].startswith(BLOCKING) and not rereview:
         raise Refused("a Blocking thread is cleared only by a re-review (--rereview)")
     try:
@@ -186,13 +188,14 @@ def reopen(repo, pr, thread_id):
 
 
 def shape_problems(body):
+    has_fold = "<details>" in body
     note, fold = (body.split("<details>", 1) + [""])[:2]
     problems = []
     if not note.strip():
         problems.append("the note for the person comes first; it's missing")
     if len(note.split()) > NOTE_WORDS:
         problems.append(f"the note is {len(note.split())} words; keep it to {NOTE_WORDS}")
-    if fold:
+    if has_fold:
         if "<summary>For Agents:</summary>\n\n" not in fold:
             problems.append("the fold needs '<summary>For Agents:</summary>' and a blank line after it")
         if "\n\n</details>" not in fold:
