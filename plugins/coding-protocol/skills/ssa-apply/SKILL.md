@@ -236,7 +236,11 @@ prints JSON.
 | Before the PR opens: ask-list matches, and the body's section | `ssa_apply.py audit --base main [--label ssa-show --body-file body.md]` |
 | Set or change the label on an open PR | `ssa_apply.py label OWNER/REPO PR ssa-show [--reason "why"]` |
 
-`audit` needs `git`; `label` needs `gh`. A match in `ask_paths_matched` makes
+`audit` needs `git`; `label` needs `gh`. Both read `ask_paths` from the
+default branch, as the gate does; `--base` only sets where the diff starts.
+A config that can't be read or parsed is an error, not an empty list, and a
+pattern the script can't match like the gate (an extglob such as `+(a|b)`)
+is refused, so check those by hand. A match in `ask_paths_matched` makes
 the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
 A refused step exits 1 with the reason. No script, or no Python? Do the
 same checks by hand as above.

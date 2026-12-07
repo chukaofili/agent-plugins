@@ -21,6 +21,7 @@ import argparse
 import base64
 import fnmatch
 import json
+import re
 import subprocess
 import sys
 
@@ -38,6 +39,10 @@ class GhError(Exception):
 
 
 class GitError(Exception):
+    pass
+
+
+class ConfigError(Exception):
     pass
 
 
@@ -82,16 +87,33 @@ def _match(parts, globs):
     return bool(parts) and _segment(parts[0], globs[0]) and _match(parts[1:], globs[1:])
 
 
+def expand(glob):
+    """Brace alternatives, as Node expands them: db/{a,b}/** is db/a/** and db/b/**."""
+    m = re.search(r"\{([^{}]*,[^{}]*)\}", glob)
+    if not m:
+        return [glob]
+    return [g for option in m.group(1).split(",") for g in expand(glob[:m.start()] + option + glob[m.end():])]
+
+
 def matches(path, glob):
-    return _match(path.split("/"), glob.split("/"))
+    if re.search(r"[+@!?*]\(", glob):
+        raise Refused(f"ask_paths has {glob!r}, which this script can't match the way the gate does; "
+                      "check the ask list by hand")
+    return any(_match(path.split("/"), g.split("/")) for g in expand(glob))
 
 
 def ask_paths(config_text):
+    """The gate's list. No config file (None) means the built-in list only; a
+    config that won't parse is an error, as it is for the gate."""
+    if config_text is None:
+        return list(ALWAYS_ASK)
     try:
-        listed = json.loads(config_text).get("ask_paths") or [] if config_text else []
-    except ValueError:
-        listed = []
-    return ALWAYS_ASK + [g for g in listed if isinstance(g, str)]
+        listed = json.loads(config_text).get("ask_paths", [])
+    except (ValueError, AttributeError) as e:
+        raise ConfigError(f"{CONFIG} won't parse: {e}")
+    if not isinstance(listed, list) or not all(isinstance(g, str) for g in listed):
+        raise ConfigError(f'{CONFIG}: "ask_paths" must be a list of strings')
+    return ALWAYS_ASK + listed
 
 
 def on_ask_list(files, config_text):
@@ -99,23 +121,46 @@ def on_ask_list(files, config_text):
     return [f for f in files if any(matches(f, g) for g in globs)]
 
 
+def section_text(heading, body):
+    """The text under an exact ## heading, template placeholders (HTML comments) removed."""
+    lines = None
+    for line in body.splitlines():
+        if lines is None:
+            lines = [] if line.rstrip() == heading else None
+        elif line.startswith("## "):
+            break
+        else:
+            lines.append(line)
+    return re.sub(r"<!--.*?-->", "", "\n".join(lines or []), flags=re.S).strip()
+
+
 def body_problems(label, body):
     headings = {line.rstrip() for line in body.splitlines()}
     wanted = {"ssa-show": "## Show", "ssa-ask": "## Ask"}.get(label)
     found = []
-    if wanted and wanted not in headings:
-        found.append(f"{label} needs a '{wanted}' section, with that exact heading")
+    if wanted and not section_text(wanted, body):
+        found.append(f"{label} needs a '{wanted}' section with a note under it, with that exact heading")
     for other in ({"## Show", "## Ask"} - {wanted}) & headings:
         found.append(f"{label} carries no '{other}' section")
     return found
 
 
+def local_policy():
+    """The config on the default branch, as the gate reads it; --base only bounds the diff."""
+    try:
+        default = git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).strip()
+    except GitError:
+        raise ConfigError("can't tell the default branch; run `git remote set-head origin --auto`")
+    try:
+        git(["cat-file", "-e", f"{default}:{CONFIG}"])
+    except GitError:
+        return None
+    return git(["show", f"{default}:{CONFIG}"])
+
+
 def audit(base="main", label=None, body_file=None):
     files = [f for f in git(["diff", "--name-only", f"{base}...HEAD"]).splitlines() if f]
-    try:
-        config_text = git(["show", f"{base}:{CONFIG}"])
-    except GitError:
-        config_text = None
+    config_text = local_policy()
     matched = on_ask_list(files, config_text)
     out = {"changed_files": len(files), "ask_paths_matched": matched,
            "forced_label": "ssa-ask" if matched else None}
@@ -140,11 +185,14 @@ def label(repo, pr, wanted, reason=None):
         raise Refused(f"{wanted} isn't one of {', '.join(LABELS)}")
     p = rest("GET", f"/repos/{repo}/pulls/{pr}")
     current = [l["name"] for l in p.get("labels", []) if l["name"] in LABELS]
+    default = rest("GET", f"/repos/{repo}")["default_branch"]
     try:
-        found = rest("GET", f"/repos/{repo}/contents/{CONFIG}?ref={p['base']['ref']}")
-        config_text = base64.b64decode(found["content"]).decode()
-    except (GhError, KeyError, ValueError):
-        config_text = None
+        found = rest("GET", f"/repos/{repo}/contents/{CONFIG}?ref={default}")
+    except GhError as e:
+        if "404" not in str(e):
+            raise  # a failed read isn't "no config"
+        found = None
+    config_text = base64.b64decode(found["content"]).decode() if found else None
     matched = on_ask_list(pr_files(repo, pr), config_text)
     problems = []
     if matched and wanted != "ssa-ask":
@@ -185,7 +233,7 @@ def main(argv=None):
     except Refused as e:
         print(json.dumps({"refused": str(e)}))
         return 1
-    except (GhError, GitError) as e:
+    except (GhError, GitError, ConfigError) as e:
         print(json.dumps({"error": str(e)}))
         return 2
     print(json.dumps(out, indent=2))
