@@ -74,11 +74,19 @@ class Pending(Base):
             thread("T4", [comment(8, ME, "nit: z"), comment(9, "ci", "deployed", bot=True)]),
         ]))
         out = ssa.pending("o/r", 7)
-        self.assertEqual([t["thread_id"] for t in out["threads"]], ["T1"])
+        self.assertEqual([t["thread_id"] for t in out["threads"]], ["T1", "T4"])
         t1 = out["threads"][0]
         self.assertEqual((t1["resolved"], t1["resolved_by"], t1["root_id"]), (True, AUTHOR, 1))
         self.assertEqual([r["id"] for r in t1["replies"]], [2])
         self.assertEqual((out["pr_author"], out["head"]), (AUTHOR, "abc123"))
+
+    def test_bot_replies_are_flagged_for_the_caller_not_dropped(self):
+        # A reviewer bot's finding gets an answer; only the caller can tell it from a CI notice.
+        self.use(FakeGh(threads=[thread("T4", [comment(8, ME, "nit: z"), comment(9, "ci", "deployed", bot=True)])],
+                        conversation=[comment(20, "helper[bot]", "@jarvis see finding", "2026-12-01T12:00:00Z")]))
+        out = ssa.pending("o/r", 7)
+        self.assertEqual(out["threads"][0]["replies"], [{"id": 9, "author": "ci", "body": "deployed", "bot": True}])
+        self.assertEqual([(c["id"], c["bot"]) for c in out["conversation"]], [(20, True)])
 
     def test_lists_mentions_since_my_last_comment_or_review(self):
         self.use(FakeGh(
@@ -127,6 +135,12 @@ class Confirm(Base):
         fake.fail_thumbs = True
         self.assertEqual(ssa.confirm("o/r", 7, 2)["sealed"], "thanks")
         self.assertIn(("POST", "/repos/o/r/pulls/7/comments/1/replies", {"body": ssa.THANKS}), fake.writes)
+
+    def test_refuses_my_own_follow_up_instead_of_their_reply(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR), comment(3, ME, "also")])]))
+        with self.assertRaises(ssa.Refused):
+            ssa.confirm("o/r", 7, 3)
+        self.assertEqual(fake.writes, [])
 
     def test_refuses_a_thread_someone_else_started(self):
         fake = self.use(FakeGh(threads=[thread("T1", [comment(1, MAINTAINER), comment(2, AUTHOR)])]))
@@ -183,7 +197,8 @@ class Reply(Base):
         fake = self.use(FakeGh())
         for body in (" ".join(["word"] * 81),
                      "Fixed.\n\n<details><summary>For Agents:</summary>\n`a.ts:4`\n</details>",
-                     "<details><summary>For Agents:</summary>\n\nonly a fold\n\n</details>"):
+                     "<details><summary>For Agents:</summary>\n\nonly a fold\n\n</details>",
+                     "Fixed.\n\n<details>"):
             with self.assertRaises(ssa.Refused):
                 ssa.reply("o/r", 7, self.write(body))
         self.assertEqual(fake.writes, [])
