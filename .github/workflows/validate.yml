@@ -23,6 +23,9 @@ jobs:
           pip install pyyaml
           python3 scripts/validate.py
 
+      - name: Skill script tests
+        run: python3 -m unittest discover -s tests -v
+
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
