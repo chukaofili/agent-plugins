@@ -146,6 +146,13 @@ class Pending(Base):
         self.assertEqual(([r["id"] for r in t1["replies"]], t1["needs_resolve"], t1["acknowledged_id"]),
                          ([3], False, None))
 
+    def test_a_thanks_whose_reply_was_deleted_answers_nothing(self):
+        # Reply 2 was checked and thanked, then deleted; reply 3 was never checked.
+        self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(3, AUTHOR, "also changed the retry"),
+                                               comment(4, ME, ssa.thanks_for(2))])]))
+        [t1] = ssa.pending("o/r", 7)["threads"]
+        self.assertEqual(([r["id"] for r in t1["replies"]], t1["needs_resolve"]), ([3], False))
+
     def test_a_thanks_that_names_no_reply_answers_nothing(self):
         # Which reply it checked can't be recovered, so the caller chooses.
         self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed"),
