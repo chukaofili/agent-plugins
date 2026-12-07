@@ -28,6 +28,7 @@ import sys
 LABELS = ("ssa-ship", "ssa-show", "ssa-ask")
 ALWAYS_ASK = [".github/**"]  # as the merge gate: a change to the gate or CI is an Ask
 CONFIG = ".github/coding-protocol.json"
+MAX_FILES = 3000  # GitHub stops listing a PR's files here; the gate then treats the PR as an Ask
 SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")  # a # or ## heading ends a ## section, as GitHub renders it
 
 
@@ -97,7 +98,7 @@ def expand(glob):
 
 
 def matches(path, glob):
-    if re.search(r"[+@!?*]\(", glob):
+    if re.search(r"[+@!?*]\(", glob) or re.search(r"\{[^{}]*\.\.[^{}]*\}", glob):
         raise Refused(f"ask_paths has {glob!r}, which this script can't match the way the gate does; "
                       "check the ask list by hand")
     return any(_match(path.split("/"), g.split("/")) for g in expand(glob))
@@ -153,6 +154,10 @@ def local_policy():
     except GitError:
         raise ConfigError("can't tell the default branch; run `git remote set-head origin --auto`")
     try:
+        git(["rev-parse", "--verify", "--quiet", f"{default}^{{commit}}"])
+    except GitError:
+        raise ConfigError(f"the default branch {default} isn't here; run `git fetch origin`")
+    try:
         git(["cat-file", "-e", f"{default}:{CONFIG}"])
     except GitError:
         return None
@@ -160,7 +165,9 @@ def local_policy():
 
 
 def audit(base="main", label=None, body_file=None):
-    files = [f for f in git(["diff", "--name-only", f"{base}...HEAD"]).splitlines() if f]
+    # -z: paths as they are, not quoted; --no-renames: a move lists the old
+    # path too, as the gate checks both ends of a rename.
+    files = [f for f in git(["diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD"]).split("\0") if f]
     config_text = local_policy()
     matched = on_ask_list(files, config_text)
     out = {"changed_files": len(files), "ask_paths_matched": matched,
@@ -172,13 +179,18 @@ def audit(base="main", label=None, body_file=None):
 
 
 def pr_files(repo, pr):
-    files, page = [], 1
+    """Every path the PR touches, both ends of a rename, as the gate reads
+    them. None when GitHub cut the list short."""
+    found, page = [], 1
     while True:
         batch = rest("GET", f"/repos/{repo}/pulls/{pr}/files?per_page=100&page={page}")
-        files += [f["filename"] for f in batch]
+        found += batch
         if len(batch) < 100:
-            return files
+            break
         page += 1
+    if len(found) >= MAX_FILES:
+        return None
+    return [p for f in found for p in (f["filename"], f.get("previous_filename")) if p]
 
 
 def label(repo, pr, wanted, reason=None):
@@ -194,9 +206,12 @@ def label(repo, pr, wanted, reason=None):
             raise  # a failed read isn't "no config"
         found = None
     config_text = base64.b64decode(found["content"]).decode() if found else None
-    matched = on_ask_list(pr_files(repo, pr), config_text)
+    files = pr_files(repo, pr)
+    matched = on_ask_list(files or [], config_text)
     problems = []
-    if matched and wanted != "ssa-ask":
+    if files is None and wanted != "ssa-ask":
+        problems.append(f"GitHub lists only the first {MAX_FILES} files, so the gate needs ssa-ask")
+    elif matched and wanted != "ssa-ask":
         problems.append(f"the PR touches the ask list ({', '.join(matched[:5])}), so it's ssa-ask")
     problems += body_problems(wanted, p.get("body") or "")
     relabel = [c for c in current if c != wanted]

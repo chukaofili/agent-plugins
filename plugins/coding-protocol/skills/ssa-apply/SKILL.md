@@ -239,8 +239,9 @@ prints JSON.
 `audit` needs `git`; `label` needs `gh`. Both read `ask_paths` from the
 default branch, as the gate does; `--base` only sets where the diff starts.
 A config that can't be read or parsed is an error, not an empty list, and a
-pattern the script can't match like the gate (an extglob such as `+(a|b)`)
-is refused, so check those by hand. A match in `ask_paths_matched` makes
+pattern the script can't match like the gate (an extglob such as `+(a|b)`,
+or a range such as `{1..3}`) is refused, so check those by hand. A renamed
+file counts at both its old and new path, as it does for the gate. A match in `ask_paths_matched` makes
 the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
 A refused step exits 1 with the reason. No script, or no Python? Do the
 same checks by hand as above.
