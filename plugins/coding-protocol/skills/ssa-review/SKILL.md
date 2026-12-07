@@ -1,6 +1,6 @@
 ---
 name: ssa-review
-description: Use when reviewing someone else's pull request, when asked to review a PR by number, link or branch, when re-reviewing a PR after the author pushed fixes, and when deciding a review's verdict. Reviews at the depth the PR's ssa-ship, ssa-show or ssa-ask label asks for. Covers what each label gets (Ship scans the diff and approves; Show approves or comments, never blocks; Ask can block), the separate helper reviews and how to weigh what they return, running the smallest check that settles a suspicion, the Ask risk areas, when a finding blocks, answering the PR's Show note or Ask question, re-reviews, and the review's format.
+description: Use when reviewing someone else's pull request, when asked to review a PR by number, link or branch, when re-reviewing a PR after the author pushed fixes, and when deciding a review's verdict. Reviews at the depth the PR's ssa-ship, ssa-show or ssa-ask label asks for. Covers what each label gets (Ship scans the diff and approves; Show approves or comments, never blocks; Ask can block), the separate helper reviews and how to weigh what they return, running the smallest check that settles a suspicion, the Ask risk areas, when a finding blocks, answering the PR's Show note or Ask question, re-reviews, the review's format, and writing it in plain words a person takes in on one read.
 ---
 
 # SSA review
@@ -190,6 +190,37 @@ After a push, check each of your open threads and answer each as
 its merits. Only a re-review clears a `**Blocking:**` thread. Respond only
 to what is new in the Show note or Ask question, and say the rest stands.
 
+## Plain words, exact details
+
+A person reads every part of the review first: the summary, your response
+to the Show note or Ask question, the inline comments, the checks and the
+risk areas. Write each so they understand it on one read, without stopping
+to decode it. This holds for Ship, Show and Ask alike.
+
+- **Everyday words.** Use a technical term only when you need it, and
+  explain it in the same sentence.
+- **What happens, then where.** Say what goes wrong or what the change does
+  before you name the file, function or line.
+- **One idea per sentence,** and keep sentences short. A sentence held
+  together by a semicolon is usually two.
+- **An example when it helps.** If a problem is hard to picture, show one
+  case: "For example, if the server restarts halfway through the import,
+  half the rows are saved and the rest are lost." Leave it out when the
+  point is already clear.
+- **Plain words never cost the details.** Agents act on reviews too, and
+  they need the exact `path:line`, names, the steps that make it go wrong,
+  the check output and the quoted rule. Keep all of them; drop only the
+  shorthand.
+
+Bad: "Non-atomic read-modify-write on balance; concurrent retries race past
+the guard."
+
+Good: "If two payment retries arrive at the same moment, both can pass the
+balance check, and the customer is charged twice. For example, with a
+balance of 100, two charges of 80 both go through. At
+`src/billing/charge.ts:41`, lock the balance row until the check and the
+update are done, so the second retry reads the new balance."
+
 ## The review
 
 One review per pass. Inline comments are one point each, 80 words at
@@ -199,15 +230,20 @@ below. Show and Ask bodies:
 ```markdown
 **SSA: <Ship|Show|Ask>** · reviewed `<head sha, 12 chars>`
 
-<2–4 line summary, and what would turn a comment into an approval>
+<2–4 plain sentences: what the PR does, what you found, and what would
+turn a comment into an approval>
 
 ## Show | ## Ask
 <your response to the author's section>
 
-Standards: <n> findings kept, <n> dropped (by you, for any reason)<Ask: ; Security: <n> kept, <n> dropped>; helpers that didn't run: <names, or "none">
-
 <Ask: Checks, then the four risk areas, each folded>
+
+Second opinions: Standards raised <n>, you kept <n><Ask: ; Security raised <n>, you kept <n>>. Didn't run: <names, or "none">.
 ```
+
+The second-opinions line is bookkeeping, so it goes last, where it doesn't
+get in the reader's way. "Kept" means what survived your check of each
+finding (see "Helpers").
 
 On an Ask, fold the checks and each risk area so the body stays readable,
 with the outcome in the summary so a folded section never hides a concern.
@@ -219,7 +255,11 @@ A risk area looks like this:
 ```markdown
 <details><summary>Rollback: 1 blocking</summary>
 
-The migration drops `orders.legacy_id`; the old code still reads it.
+If we roll this back, the orders page breaks. The migration at
+`db/migrations/0042_drop_legacy_id.sql:3` deletes the `orders.legacy_id`
+column, and the old code still reads it. Putting the
+column back wouldn't help, because its values would be gone. Keep the column
+and its data until we can no longer roll back to the old code.
 
 </details>
 ```

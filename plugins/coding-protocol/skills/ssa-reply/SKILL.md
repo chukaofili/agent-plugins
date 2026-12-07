@@ -17,14 +17,17 @@ the evidence. One reply carries both, so neither has to dig.
 Every reply has two parts:
 
 1. **A note for the person.** One or two plain sentences that give the
-   answer: fixed or not, withdrawn or still standing, yes or no. No
-   `path:line` lists, no quoted output, no more than 80 words.
+   answer: fixed or not, withdrawn or still standing, yes or no. Write it in
+   everyday words someone gets on one read, saying what happens rather than
+   naming the mechanism. Add a short example if the problem is hard to
+   picture. No `path:line` lists, no quoted output, no more than 80 words.
 2. **A folded "For Agents:" section** with the full answer, written to stand
    on its own: the `path:line` references, the scenario that goes wrong, what
    you checked and what it showed, what's still missing.
 
 ```markdown
-Still standing: two retries at once can both pass the check.
+Still standing: if a payment is retried twice at the same moment, the
+customer can be charged twice.
 
 <details><summary>For Agents:</summary>
 
@@ -104,12 +107,13 @@ Resolve only threads you started. Never resolve someone else's.
 Pushing back has the same shape, the note leading with the decision:
 
 ```markdown
-Not changing this: the summary already names what holds the approval.
+Not changing this: the review's summary already says what's holding up the
+approval, so a marker on the comment would only repeat it.
 
 <details><summary>For Agents:</summary>
 
 `ssa-review/SKILL.md:70` makes a finding that must be dealt with first a
-Comment verdict, and `:203` puts what would turn it into an approval in the
+Comment verdict, and `:233` puts what would turn it into an approval in the
 summary. A marker on the inline comment would make the Show a gate.
 
 </details>
