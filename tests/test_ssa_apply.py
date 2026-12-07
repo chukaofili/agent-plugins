@@ -18,6 +18,16 @@ spec.loader.exec_module(ssa)
 CONFIG = {"ask_paths": ["**/migrations/**", "src/auth/*.ts"]}
 
 
+def node_has_matches_glob():
+    """Node 22.5 or later: path.matchesGlob, which the merge gate uses."""
+    node = shutil.which("node")
+    probe = "process.exit(typeof require('node:path').matchesGlob === 'function' ? 0 : 1)"
+    return bool(node) and subprocess.run([node, "-e", probe], capture_output=True).returncode == 0
+
+
+NEEDS_GATE_NODE = unittest.skipUnless(node_has_matches_glob(), "needs node 22.5+, as the merge gate does")
+
+
 POLICY = "origin/main:.github/coding-protocol.json"  # the default branch, never the diff base
 
 
@@ -120,7 +130,7 @@ class Audit(Base):
         for path, glob, expected in cases:
             self.assertEqual(ssa.matches(path, glob), expected, (path, glob))
 
-    @unittest.skipUnless(shutil.which("node"), "needs node, as the merge gate does")
+    @NEEDS_GATE_NODE
     def test_agrees_with_the_gates_own_matcher(self):
         cases = [[p, g] for p in ("db/migrations/0042.sql", "db/docs/guide.md", "migrations/1.sql", ".github/a.yml",
                                   "src/auth/x.ts", "src/auth/a/b.ts", "a/.env", "docs", "docs/a.md", "x/billing",
@@ -192,7 +202,7 @@ class Matcher(Base):
         ssa.find_node = lambda: path
         self.addCleanup(setattr, ssa, "find_node", original)
 
-    @unittest.skipUnless(shutil.which("node"), "needs node")
+    @NEEDS_GATE_NODE
     def test_uses_the_gates_own_matcher_when_node_is_there(self):
         # An extglob the Python copy refuses: node matches it like the gate.
         self.assertEqual(ssa.on_ask_list(["a.ts", "c.ts"], self.config("+(a|b).ts")), (["a.ts"], "node"))
