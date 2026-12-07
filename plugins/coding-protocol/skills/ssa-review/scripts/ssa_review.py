@@ -10,8 +10,8 @@ exit 1 with {"refused": "..."}. A GitHub error exits 2 with {"error": "..."}.
                                rounds so far, and 👀 on the PR. Without
                                exactly one ssa-* label it reviews nothing:
                                it comments asking for one (not again if its
-                               ask is already there) and prints
-                               {"needs_label": true, ...}
+                               ask is already there) and refuses, with
+                               "needs_label": true in the refusal
   submit REPO PR REVIEW_JSON   post one review, after checking it fits the
                                label and the PR hasn't moved
 
@@ -49,7 +49,9 @@ query($owner: String!, $name: String!, $number: Int!) {
 
 
 class Refused(Exception):
-    pass
+    def __init__(self, message, **details):
+        super().__init__(message)
+        self.details = details
 
 
 class GhError(Exception):
@@ -124,7 +126,8 @@ def ask_for_label(repo, pr, d):
     else:
         rest("POST", f"/repos/{repo}/issues/{pr}/comments", {"body": label_request(d["labels"])})
         posted = "posted"
-    return {"needs_label": True, "labels": d["labels"], "comment": posted}
+    raise Refused(f"the PR has {len(d['labels'])} ssa-* labels; asked for exactly one ({posted}), so stop",
+                  needs_label=True, labels=d["labels"], comment=posted)
 
 
 def first_line(label, head):
@@ -216,7 +219,7 @@ def max_rounds(repo, branch):
 def start(repo, pr):
     d = load_pr(repo, pr)
     if d["label"] is None:
-        return ask_for_label(repo, pr, d)
+        ask_for_label(repo, pr, d)
     rounds = sum(1 for r in d["reviews"] if is_mine(r, d["me"]) and (r.get("body") or "").startswith("**SSA:"))
     limit = max_rounds(repo, d["default"])
     try:
@@ -292,7 +295,7 @@ def main(argv=None):
     try:
         out = start(a.repo, a.pr) if a.command == "start" else submit(a.repo, a.pr, a.review_file)
     except Refused as e:
-        print(json.dumps({"refused": str(e)}))
+        print(json.dumps({"refused": str(e), **e.details}))
         return 1
     except GhError as e:
         print(json.dumps({"error": str(e)}))

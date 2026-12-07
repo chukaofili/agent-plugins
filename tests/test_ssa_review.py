@@ -1,6 +1,8 @@
 """Tests for skills/ssa-review/scripts/ssa_review.py, against a fake `gh`."""
 
 import base64
+import contextlib
+import io
 import importlib.util
 import json
 import tempfile
@@ -94,11 +96,16 @@ class Start(Base):
         self.use(FakeGh(labels=("ssa-ask",), body="### Ask\nIs this safe?"))
         self.assertFalse(ssa.start("o/r", 7)["section_present"])
 
+    def asked(self):
+        """start on a PR without exactly one label: it refuses, after asking."""
+        with self.assertRaises(ssa.Refused) as caught:
+            ssa.start("o/r", 7)
+        return caught.exception.details
+
     def test_without_a_label_it_comments_instead_of_reviewing(self):
         fake = self.use(FakeGh(labels=()))
-        out = ssa.start("o/r", 7)
+        out = self.asked()
         self.assertEqual((out["needs_label"], out["comment"]), (True, "posted"))
-        self.assertNotIn("head", out)  # nothing to review against
         [(method, path, payload)] = fake.writes  # no 👀: the review never started
         self.assertEqual((method, path), ("POST", "/repos/o/r/issues/7/comments"))
         self.assertIn("Not reviewing yet", payload["body"])
@@ -107,35 +114,43 @@ class Start(Base):
 
     def test_with_two_labels_the_comment_names_them(self):
         fake = self.use(FakeGh(labels=("ssa-show", "ssa-ask")))
-        self.assertTrue(ssa.start("o/r", 7)["needs_label"])
+        self.assertTrue(self.asked()["needs_label"])
         [(_, _, payload)] = fake.writes
         self.assertIn("`ssa-show` and `ssa-ask`", payload["body"])
 
     def test_asks_for_a_label_once(self):
         # A webhook can call start again before anyone adds the label.
         fake = self.use(FakeGh(labels=(), comments=[(ME, "Not reviewing yet ... " + ssa.NEEDS_LABEL)]))
-        self.assertEqual(ssa.start("o/r", 7)["comment"], "already posted")
+        self.assertEqual(self.asked()["comment"], "already posted")
         self.assertEqual(fake.writes, [])
         # Someone else quoting the marker doesn't count as my ask.
         fake = self.use(FakeGh(labels=(), comments=[("chuka", "> " + ssa.NEEDS_LABEL)]))
-        self.assertEqual(ssa.start("o/r", 7)["comment"], "posted")
+        self.assertEqual(self.asked()["comment"], "posted")
 
     def test_finds_an_ask_that_newer_comments_pushed_out_of_view(self):
         # A busy PR: 150 comments since the ask, which sits on the first page.
         chatter = [("chuka", f"comment {i}") for i in range(150)]
         fake = self.use(FakeGh(labels=(), comments=[(ME, ssa.NEEDS_LABEL)] + chatter))
-        self.assertEqual(ssa.start("o/r", 7)["comment"], "already posted")
+        self.assertEqual(self.asked()["comment"], "already posted")
         self.assertEqual(fake.writes, [])
         self.assertEqual(fake.pages_read, 1)  # stops at the page with the marker
 
     def test_reads_every_page_before_posting(self):
         fake = self.use(FakeGh(labels=(), comments=[("chuka", f"comment {i}") for i in range(250)]))
-        self.assertEqual(ssa.start("o/r", 7)["comment"], "posted")
+        self.assertEqual(self.asked()["comment"], "posted")
         self.assertEqual(fake.pages_read, 3)
 
-    def test_main_exits_zero_when_it_asks_for_a_label(self):
+    def test_main_still_refuses_with_exit_1_after_asking(self):
+        # 3.1 callers stop on exit 1 and {"refused": ...}; asking for a label keeps that.
         self.use(FakeGh(labels=()))
-        self.assertEqual(ssa.main(["start", "o/r", "7"]), 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(ssa.main(["start", "o/r", "7"]), 1)
+        printed = json.loads(out.getvalue())
+        self.assertIsInstance(printed["refused"], str)  # 3.1 callers read it as the reason
+        self.assertIn("so stop", printed["refused"])
+        self.assertEqual((printed["needs_label"], printed["comment"], printed["labels"]), (True, "posted", []))
+        self.assertNotIn("head", printed)  # nothing to review against
 
 
 class Submit(Base):
