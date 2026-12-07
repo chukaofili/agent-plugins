@@ -9,23 +9,18 @@ that major. The version appears in
 
 ## 3.2.0 — 2026-12-07
 
-### Upgrading from 3.1
-
-Update the skills (reinstall the plugin, or `npx skills add` again). If you
-call `ssa_review.py start` from your own code, handle its new answer for a PR
-without exactly one `ssa-*` label: exit 0 with `{"needs_label": true, ...}`,
-where it used to exit 1 with `{"refused": ...}`. Stop there; there's nothing
-to review.
-
 ### Changed
 - **The reviewer says why it isn't reviewing.** When a PR has no `ssa-*`
   label, or more than one, `ssa-review` posts a comment instead of stopping
   silently: "Not reviewing yet: this PR has no SSA label…", naming the
-  labels if there are two. It doesn't react 👀, and reviews once someone
-  fixes the label and asks again. It doesn't post the ask again if it's
-  already on the PR, however far back; two runs at the same moment can
-  still both post.
-  ([#84](https://github.com/chukaofili/agent-plugins/pull/84))
+  conflicting labels when there are several. It doesn't react 👀, and
+  reviews once someone fixes the label and asks again. It doesn't post the
+  same reminder again if it's already on the PR, however far back; two runs
+  at the same moment can still both post. `ssa_review.py start` still
+  refuses as before (exit 1, `{"refused": ...}`), now with `needs_label`
+  and whether it posted.
+  ([#84](https://github.com/chukaofili/agent-plugins/pull/84),
+  [#86](https://github.com/chukaofili/agent-plugins/pull/86))
 
 ## 3.1.1 — 2026-12-07
 
