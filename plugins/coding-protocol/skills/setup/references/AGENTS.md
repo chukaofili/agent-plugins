@@ -29,7 +29,11 @@ and pointed you at, is theirs however you fetched it.
    to fail is a TDD red step: just the new failing test (and any stub it needs
    to compile), made green by the next commit. Commit after each logical
    unit, not at the end of the task. Never commit to `main`; stage files by
-   path, never `git add -A`. *(skill: `coding-process`)*
+   path, never `git add -A`. AI attribution follows the `AI attribution`
+   gate in commits, PR descriptions, reviews and comments alike. With `none`,
+   add no AI trailer, footer or sign-off (no `Co-Authored-By: Claude`, no
+   "Generated with" line), even when your harness asks for one.
+   *(skill: `coding-process`)*
 3. **Every PR carries exactly one review-intent label** — `ssa-ship`,
    `ssa-show` or `ssa-ask` — set at creation. Default to `ssa-show`; the ask
    list always takes `ssa-ask`; reviewers act on the label instead of
