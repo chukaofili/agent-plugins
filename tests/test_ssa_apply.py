@@ -165,6 +165,14 @@ class Audit(Base):
         self.assertEqual(ssa.audit("main", "ssa-show", self.body_file(draft))["body_problems"], [])
         self.assertTrue(ssa.audit("main", "ssa-show", self.body_file("## Show\n# Testing\n```sh\nx\n```"))["body_problems"])
 
+    def test_a_hidden_placeholder_is_hidden_whole_fences_and_headings_too(self):
+        self.use(git=FakeGit(["README.md"]))
+        empty = "## Show\n<!--\nFor example:\n```\nsee retry.ts\n```\n-->\n\n# Testing\nran it"
+        self.assertTrue(ssa.audit("main", "ssa-show", self.body_file(empty))["body_problems"])
+        # A "## Ask" inside a hidden comment is not a second section.
+        hidden = "## Show\nLook at the retry.\n<!--\n## Ask\n-->\n# Testing\nran it"
+        self.assertEqual(ssa.audit("main", "ssa-show", self.body_file(hidden))["body_problems"], [])
+
     def test_checks_the_body_carries_the_labels_section(self):
         self.use(git=FakeGit(["README.md"]))
         self.assertEqual(ssa.audit("main", "ssa-show", self.body_file("## Show\nnote"))["body_problems"], [])
