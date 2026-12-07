@@ -79,6 +79,19 @@ class Audit(Base):
         self.use(git=FakeGit(["db/migrations/1.sql"], config=None))
         self.assertIsNone(ssa.audit("main")["forced_label"])
 
+    def test_the_github_folder_is_always_an_ask_like_the_gate(self):
+        self.use(git=FakeGit([".github/workflows/ci.yml"], config=None))
+        self.assertEqual(ssa.audit("main")["forced_label"], "ssa-ask")
+
+    def test_globs_match_like_the_gates_node_matcher(self):
+        cases = [("db/migrations/0042.sql", "**/migrations/**", True), ("migrations/1.sql", "**/migrations/**", True),
+                 ("src/auth/login.ts", "src/auth/*.ts", True), ("src/auth/deep/x.ts", "src/auth/*.ts", False),
+                 (".github/x", "**/*", False), ("a/.hidden/b", "**/b", False), (".github/a/b.yml", ".github/**", True),
+                 (".env", "*", False), ("a/.env", "**/.env", True), ("c.sql", "**/*.sql", True),
+                 ("docs", "docs/**", False), ("x/migrations", "**/migrations/**", False), ("a.ts", "a.[tj]s", True)]
+        for path, glob, expected in cases:
+            self.assertEqual(ssa.matches(path, glob), expected, (path, glob))
+
     def test_checks_the_body_carries_the_labels_section(self):
         self.use(git=FakeGit(["README.md"]))
         self.assertEqual(ssa.audit("main", "ssa-show", self.body_file("## Show\nnote"))["body_problems"], [])
