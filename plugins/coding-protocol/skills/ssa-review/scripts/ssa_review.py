@@ -85,42 +85,52 @@ def first_line(label, head):
     return f"**SSA: {label.capitalize()}** · reviewed `{head[:12]}`"
 
 
+def visible_lines(body):
+    """Each line as GitHub shows it, as (text, in_code). One scan tracks
+    both HTML comments and code fences: a comment outside a fence is hidden
+    whole, fences and headings inside it included; inside a fence a comment
+    or a # line is code."""
+    in_comment, fence = False, None
+    for line in body.splitlines():
+        if fence:
+            closed = FENCE.match(line)
+            if closed and closed.group(1)[0] == fence[0] and len(closed.group(1)) >= len(fence) \
+                    and not line[closed.end():].strip():
+                fence = None
+            yield line, True
+            continue
+        text = line
+        if in_comment:
+            end = text.find("-->")
+            if end < 0:
+                continue
+            text, in_comment = text[end + 3:], False
+        text = re.sub(r"<!--.*?-->", "", text)
+        opened = text.find("<!--")
+        if opened >= 0:
+            text, in_comment = text[:opened], True
+        fenced = FENCE.match(text)
+        if fenced:
+            fence = fenced.group(1)
+        yield text, False
+
+
 def section(label, body):
-    """The text under the label's exact ## heading, with template placeholders
-    (HTML comments outside code fences) removed. None for a Ship, a missing
-    heading or no text."""
+    """The text under the label's exact ## heading, as GitHub shows it:
+    template placeholders (HTML comments outside code fences) removed. None
+    for a Ship, a missing heading or no text."""
     if label == "ship":
         return None
-    heading, lines, fence = f"## {label.capitalize()}", None, None
-    for line in body.splitlines():
-        # Inside a code fence a # line is code, not a heading, as GitHub renders it.
-        opened = FENCE.match(line)
-        if fence:
-            if opened and opened.group(1)[0] == fence[0] and len(opened.group(1)) >= len(fence) \
-                    and not line[opened.end():].strip():
-                fence = None
-            if lines is not None:
-                lines.append((line, True))
-            continue
-        if opened:
-            fence = opened.group(1)
+    heading, lines = f"## {label.capitalize()}", None
+    for text, code in visible_lines(body):
         if lines is None:
-            lines = [] if line.rstrip() == heading else None
-        elif SECTION_END.match(line):
+            if not code and text.rstrip() == heading:
+                lines = []
+        elif not code and SECTION_END.match(text):
             break
         else:
-            lines.append((line, False))
-    # Strip placeholders run by run of prose: in a fence an HTML comment is code.
-    parts, prose = [], []
-    for line, code in lines or []:
-        if code:
-            parts.append(re.sub(r"<!--.*?-->", "", "\n".join(prose), flags=re.S))
-            parts.append(line)
-            prose = []
-        else:
-            prose.append(line)
-    parts.append(re.sub(r"<!--.*?-->", "", "\n".join(prose), flags=re.S))
-    text = "\n".join(parts).strip()
+            lines.append(text)
+    text = "\n".join(lines or []).strip()
     return text or None
 
 
