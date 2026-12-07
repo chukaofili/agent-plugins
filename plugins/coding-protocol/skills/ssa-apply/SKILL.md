@@ -223,3 +223,21 @@ stage 3, and each needs its own approval and merge label.
 Putting the whole stack up for review and gating each stage are two different
 things, and both are true at once. `stacked-prs` covers the request side and
 which stage a stack merge can safely take.
+
+## The script
+
+If `scripts/ssa_apply.py` sits next to this file and `python3` is
+available, use it for the parts that aren't a judgement. It matches
+`ask_paths` the way `label-check` does, `.github/**` included. Each command
+prints JSON.
+
+| Step | Command |
+|---|---|
+| Before the PR opens: ask-list matches, and the body's section | `ssa_apply.py audit --base main [--label ssa-show --body-file body.md]` |
+| Set or change the label on an open PR | `ssa_apply.py label OWNER/REPO PR ssa-show [--reason "why"]` |
+
+`audit` needs `git`; `label` needs `gh`. A match in `ask_paths_matched` makes
+the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
+A refused step exits 1 with the reason. No script, or no Python? Do the
+same checks by hand as above.
+
