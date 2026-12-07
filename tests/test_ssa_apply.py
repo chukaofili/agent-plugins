@@ -152,6 +152,13 @@ class Audit(Base):
                       "## Show\n# Testing\nran it"):
             self.assertTrue(ssa.audit("main", "ssa-show", self.body_file(draft))["body_problems"], draft)
 
+    def test_a_hash_line_in_a_code_fence_is_part_of_the_note(self):
+        self.use(git=FakeGit(["README.md"]))
+        # A template example in a fence is code: its "## Ask" is not a second section.
+        draft = "## Show\nThe template:\n\n~~~md\n## Ask\nIs this safe?\n~~~\n\n# Testing\nran it"
+        self.assertEqual(ssa.audit("main", "ssa-show", self.body_file(draft))["body_problems"], [])
+        self.assertTrue(ssa.audit("main", "ssa-show", self.body_file("## Show\n# Testing\n```sh\nx\n```"))["body_problems"])
+
     def test_checks_the_body_carries_the_labels_section(self):
         self.use(git=FakeGit(["README.md"]))
         self.assertEqual(ssa.audit("main", "ssa-show", self.body_file("## Show\nnote"))["body_problems"], [])
