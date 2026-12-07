@@ -3,6 +3,7 @@
 import base64
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,8 @@ class FakeGit:
     def __call__(self, args):
         if args[0] == "symbolic-ref":
             return "origin/main\n"
+        if args[0] == "rev-parse":
+            return "abc\n"
         if args[0] == "cat-file":
             assert args[2] == POLICY, args
             if self.config is None:
@@ -37,8 +40,8 @@ class FakeGit:
         if args[0] == "show":
             assert args[1] == POLICY, args
             return "{not json" if self.config == "broken" else json.dumps(self.config)
-        assert args[:2] == ["diff", "--name-only"]
-        return "\n".join(self.files)
+        assert args[0] == "diff" and "-z" in args, args
+        return "".join(f + "\0" for f in self.files)
 
 
 class FakeGh:
@@ -57,7 +60,9 @@ class FakeGh:
             return {"body": self.body, "base": {"ref": "feat/stage-1"},
                     "labels": [{"name": n} for n in self.labels + ["bug"]]}
         if method == "GET" and path.startswith("/repos/o/r/pulls/7/files"):
-            return [{"filename": f} for f in self.files]
+            page = int(path.rsplit("page=", 1)[1])
+            return [{"filename": f[0], "previous_filename": f[1]} if isinstance(f, tuple) else {"filename": f}
+                    for f in self.files[(page - 1) * 100:page * 100]]
         if method == "GET":
             assert path == "/repos/o/r/contents/.github/coding-protocol.json?ref=main"
             if self.config is None:
@@ -128,8 +133,9 @@ class Audit(Base):
         self.assertEqual([ssa.matches(p, g) for p, g in cases], node)
 
     def test_refuses_a_pattern_it_cannot_match_like_the_gate(self):
-        with self.assertRaises(ssa.Refused):
-            ssa.matches("a.ts", "+(a|b).ts")
+        for glob in ("+(a|b).ts", "migrations/v{1..3}/**", "x/{a..c}/*"):
+            with self.assertRaises(ssa.Refused, msg=glob):
+                ssa.matches("migrations/v2/a.sql", glob)
 
     def test_policy_comes_from_the_default_branch_not_the_diff_base(self):
         self.use(git=FakeGit(["db/migrations/1.sql"]))  # the fake only serves the config from origin/main
@@ -151,6 +157,47 @@ class Audit(Base):
         self.assertEqual(ssa.audit("main", "ssa-show", self.body_file("## Show\nnote"))["body_problems"], [])
         self.assertTrue(ssa.audit("main", "ssa-show", self.body_file("### Show\nnote"))["body_problems"])
         self.assertTrue(ssa.audit("main", "ssa-ship", self.body_file("## Ask\nq?"))["body_problems"])
+
+
+class AuditWithRealGit(Base):
+    """Against a real repository: what git prints, not what a fake assumes."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        cwd = os.getcwd()
+        os.chdir(self.dir)
+        self.addCleanup(os.chdir, cwd)
+        def g(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True)
+        self.g = g
+        g("init", "-q", "-b", "main")
+        Path(".github").mkdir()
+        Path(".github/coding-protocol.json").write_text(json.dumps({"ask_paths": ["db/migrations/**"]}))
+        Path("db/migrations").mkdir(parents=True)
+        Path("db/migrations/001.sql").write_text("create table t (id int);\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "base")
+        g("update-ref", "refs/remotes/origin/main", "main")
+        g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        g("checkout", "-q", "-b", "feat")
+
+    def test_a_non_ascii_path_still_matches(self):
+        Path(".github/café.yml").write_text("x: 1\n")
+        self.g("add", "-A")
+        self.g("commit", "-q", "-m", "c")
+        self.assertEqual(ssa.audit("main")["ask_paths_matched"], [".github/café.yml"])
+
+    def test_a_file_moved_off_the_ask_list_still_counts(self):
+        Path("docs").mkdir()
+        self.g("mv", "db/migrations/001.sql", "docs/001.sql")
+        self.g("commit", "-q", "-m", "move")
+        self.assertEqual(ssa.audit("main")["forced_label"], "ssa-ask")
+
+    def test_a_missing_default_branch_is_an_error_not_no_config(self):
+        self.g("update-ref", "-d", "refs/remotes/origin/main")
+        with self.assertRaises(ssa.ConfigError):
+            ssa.audit("main")
 
 
 class Label(Base):
@@ -181,6 +228,18 @@ class Label(Base):
             with self.assertRaises(ssa.Refused):
                 ssa.label("o/r", 7, wanted, reason=reason)
             self.assertEqual(gh.writes, [])
+
+    def test_a_file_moved_off_the_ask_list_still_counts(self):
+        gh = self.use(gh=FakeGh([("docs/001.sql", "db/migrations/001.sql")]))
+        with self.assertRaises(ssa.Refused):
+            ssa.label("o/r", 7, "ssa-show")
+        self.assertEqual(gh.writes, [])
+
+    def test_a_file_list_github_cut_short_needs_an_ask(self):
+        gh = self.use(gh=FakeGh([f"src/{i}.ts" for i in range(3000)]))
+        with self.assertRaises(ssa.Refused):
+            ssa.label("o/r", 7, "ssa-show")
+        self.assertEqual(gh.writes, [])
 
     def test_no_config_means_only_the_built_in_list(self):
         gh = self.use(gh=FakeGh(["db/migrations/1.sql"], config=None))
