@@ -7,6 +7,17 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.1.1 — 2026-12-07
+
+### Fixed
+- **`ssa_apply.py` now gives the same ask-list answer as the merge gate.**
+  When `node` can run `path.matchesGlob` (Node 22.5 or later), the script
+  uses the gate's own glob matcher, so the two can't disagree on an odd
+  pattern and the gate can't turn down a label the script chose. When `node`
+  is missing, older or fails, it falls back to its Python copy, as before.
+  Its output says which matcher it used.
+  ([#82](https://github.com/chukaofili/agent-plugins/pull/82))
+
 ## 3.1.0 — 2026-12-07
 
 ### Upgrading from 3.0
