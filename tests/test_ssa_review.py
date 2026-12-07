@@ -100,8 +100,10 @@ class Submit(Base):
             "comments": [{"path": "a.ts", "line": 4, "side": "RIGHT", "body": "nit: plainer name"}]})])
 
     def test_refuses_when_the_pr_moved(self):
-        fake = self.use(FakeGh(head="ffff" + HEAD[4:]))
-        self.refused(fake, self.review("APPROVE", FIRST["show"]))
+        moved = "ffff" + HEAD[4:]
+        fake = self.use(FakeGh(head=moved))
+        # Everything else matches the new head, so only the stale "head" can refuse it.
+        self.refused(fake, self.review("APPROVE", ssa.first_line("show", moved), head=HEAD))
 
     def test_refuses_a_first_line_that_does_not_match(self):
         fake = self.use(FakeGh())
