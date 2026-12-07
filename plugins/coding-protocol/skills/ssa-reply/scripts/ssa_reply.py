@@ -128,7 +128,8 @@ def answered_through(cs, me):
     acknowledgement. My comment answers up to itself; my 👍 answers up to the
     reply it's on; a thanks fallback answers up to the reply it names, not
     past it, so a reply that arrived meanwhile stays unchecked. A thanks
-    that names no reply answers nothing: the caller must choose. Resolving
+    that names no reply, or one since deleted, answers nothing: the caller
+    must choose. Resolving
     alone answers nothing either: the author may have resolved a reply I
     haven't checked."""
     answered, acked = 0, False
@@ -136,9 +137,11 @@ def answered_through(cs, me):
     for i, c in enumerate(cs):
         if login(c).lower() == me:
             named = CONFIRMED.search(c["body"] or "")
-            if named and int(named.group(1)) in position:
-                j = position[int(named.group(1))]
-                if j >= answered:
+            if named:
+                # The reply it names may since have been deleted: then it
+                # acknowledges nothing, and the replies around it stay open.
+                j = position.get(int(named.group(1)))
+                if j is not None and j >= answered:
                     answered, acked = j, True
             elif (c["body"] or "").strip() != THANKS and i >= answered:
                 answered, acked = i, False
