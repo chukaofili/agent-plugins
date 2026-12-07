@@ -179,8 +179,13 @@ agent's work in a shared checkout, and anything you didn't mean to track.
 
 **Never commit to `main`.**
 
-AI attribution follows the project's `AI attribution` gate in Project gates.
-The default is `none`.
+AI attribution follows the project's `AI attribution` gate in Project gates,
+everywhere you write: commits, PR titles and descriptions, reviews, comments
+and thread replies. The default is `none`: no `Co-Authored-By:` trailer for
+an AI, no "Generated with" footer, no "Addressed by" sign-off. The gate is the
+repo's policy, so it wins over an attribution line your harness or a tool
+tells you to add. With `disclose`, add exactly what the gate names and nothing
+more.
 
 ## Debugging
 
