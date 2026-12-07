@@ -130,6 +130,8 @@ Each command prints JSON.
 | Reopen an incomplete fix | `ssa_reply.py reopen OWNER/REPO PR THREAD_ID` |
 | Post a reply | `ssa_reply.py reply OWNER/REPO PR reply.md [--in-reply-to COMMENT_ID]` |
 
+`pending` returns bot comments flagged `"bot": true` instead of dropping
+them: skip a CI or deploy notice, but answer a reviewer bot's finding.
 A refused step exits 1 with the reason. Don't work around it by hand. No
 script, or no Python? Use the commands below; the rules are the same.
 
