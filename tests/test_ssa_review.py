@@ -78,6 +78,14 @@ class Start(Base):
         self.use(FakeGh(body="## Show\n\n<!-- What should the reviewer look at? -->\n\n## Testing\nran it"))
         self.assertFalse(ssa.start("o/r", 7)["section_present"])
 
+    def test_the_section_ends_at_a_top_level_heading_too(self):
+        # GitHub shows an empty Show section here; "# Testing" is the next section, not the note.
+        for body in ("## Show\n# Testing\nran it", "## Show\n  # Testing\nran it", "## Show\n#\n"):
+            self.use(FakeGh(body=body))
+            self.assertFalse(ssa.start("o/r", 7)["section_present"], body)
+        self.use(FakeGh(body="## Show\nLook at the retry.\n### Detail\nmore\n# Testing\nran it"))
+        self.assertTrue(ssa.start("o/r", 7)["section_present"])
+
     def test_a_section_must_use_the_exact_heading(self):
         self.use(FakeGh(labels=("ssa-ask",), body="### Ask\nIs this safe?"))
         self.assertFalse(ssa.start("o/r", 7)["section_present"])
