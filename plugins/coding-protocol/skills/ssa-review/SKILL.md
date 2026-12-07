@@ -283,8 +283,8 @@ and refuses a review that breaks it. Each command prints JSON.
 
 Without exactly one `ssa-*` label, `start` posts the comment asking for one
 (not again if its ask is already there; two runs at the same moment can
-still both post), prints `{"needs_label": true, ...}` with exit 0, and gives you
-nothing to review: stop there.
+still both post), then refuses as any other step does: exit 1, with
+`"needs_label": true` and whether it posted in the refusal. Stop there.
 
 `review.json` holds `head` and `section_fingerprint` (both from `start`),
 `event` (`APPROVE`, `COMMENT` or `REQUEST_CHANGES`), `body`, and `comments`
