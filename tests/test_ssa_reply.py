@@ -1,0 +1,193 @@
+"""Tests for skills/ssa-reply/scripts/ssa_reply.py, against a fake `gh`."""
+
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "plugins/coding-protocol/skills/ssa-reply/scripts/ssa_reply.py"
+spec = importlib.util.spec_from_file_location("ssa_reply", SCRIPT)
+ssa = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ssa)
+
+ME, AUTHOR, MAINTAINER = "jarvis", "chuka", "maintainer"
+
+
+def comment(cid, who, body="", at="2026-12-01T10:00:00Z", bot=False):
+    return {"databaseId": cid, "body": body, "createdAt": at,
+            "author": {"login": who, "__typename": "Bot" if bot else "User"}}
+
+
+def thread(tid, comments, resolved=False, resolved_by=None):
+    return {"id": tid, "isResolved": resolved,
+            "resolvedBy": {"login": resolved_by} if resolved_by else None,
+            "comments": {"nodes": comments}}
+
+
+class FakeGh:
+    """Answers the calls ssa_reply makes, and records every write."""
+
+    def __init__(self, threads=(), conversation=(), reviews=(), issue_comments=None):
+        self.threads, self.conversation, self.reviews = list(threads), list(conversation), list(reviews)
+        self.issue_comments = issue_comments or {}
+        self.writes = []
+        self.fail_thumbs = False
+
+    def __call__(self, args, payload=None):
+        if args[0] == "graphql":
+            query = payload["query"]
+            if "unresolveReviewThread" in query:
+                self.writes.append(("unresolve", payload["variables"]["id"]))
+                return {"data": {}}
+            if "resolveReviewThread" in query:
+                self.writes.append(("resolve", payload["variables"]["id"]))
+                return {"data": {}}
+            return {"data": {"viewer": {"login": ME}, "repository": {"pullRequest": {
+                "author": {"login": AUTHOR}, "headRefOid": "abc123",
+                "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": self.threads},
+                "comments": {"nodes": self.conversation},
+                "reviews": {"nodes": self.reviews}}}}}
+        method, path = args[1], args[2]
+        if method == "GET":
+            return self.issue_comments[path]
+        if self.fail_thumbs and path.endswith("/reactions") and payload == {"content": "+1"}:
+            raise ssa.GhError("HTTP 403")
+        self.writes.append((method, path, payload))
+        return {"id": 999}
+
+
+class Base(unittest.TestCase):
+    def use(self, fake):
+        self.gh = fake
+        original = ssa.gh
+        ssa.gh = fake
+        self.addCleanup(setattr, ssa, "gh", original)
+        return fake
+
+
+class Pending(Base):
+    def test_lists_new_replies_in_my_threads_including_resolved_ones(self):
+        self.use(FakeGh(threads=[
+            thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed")], True, AUTHOR),
+            thread("T2", [comment(3, ME, "nit: y"), comment(4, AUTHOR, "done"), comment(5, ME, "thanks")]),
+            thread("T3", [comment(6, AUTHOR, "a note"), comment(7, MAINTAINER, "agreed")]),
+            thread("T4", [comment(8, ME, "nit: z"), comment(9, "ci", "deployed", bot=True)]),
+        ]))
+        out = ssa.pending("o/r", 7)
+        self.assertEqual([t["thread_id"] for t in out["threads"]], ["T1"])
+        t1 = out["threads"][0]
+        self.assertEqual((t1["resolved"], t1["resolved_by"], t1["root_id"]), (True, AUTHOR, 1))
+        self.assertEqual([r["id"] for r in t1["replies"]], [2])
+        self.assertEqual((out["pr_author"], out["head"]), (AUTHOR, "abc123"))
+
+    def test_lists_mentions_since_my_last_comment_or_review(self):
+        self.use(FakeGh(
+            conversation=[comment(10, AUTHOR, "@jarvis early?", "2026-12-01T09:00:00Z"),
+                          comment(11, AUTHOR, "@jarvis why?", "2026-12-01T12:00:00Z"),
+                          comment(12, AUTHOR, "> @jarvis said\nok", "2026-12-01T12:30:00Z"),
+                          comment(13, AUTHOR, "@jarvisbot hi", "2026-12-01T12:40:00Z")],
+            reviews=[{"submittedAt": "2026-12-01T11:00:00Z", "author": {"login": ME}}]))
+        self.assertEqual([c["id"] for c in ssa.pending("o/r", 7)["conversation"]], [11])
+
+
+class Look(Base):
+    def test_reacts_eyes_on_a_thread_reply(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)])]))
+        ssa.look("o/r", 7, 2, "review")
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/pulls/comments/2/reactions", {"content": "eyes"})])
+
+    def test_reacts_eyes_on_a_conversation_comment_on_this_pr(self):
+        fake = self.use(FakeGh(issue_comments={
+            "/repos/o/r/issues/comments/5": {"issue_url": "https://api.github.com/repos/o/r/issues/7"}}))
+        ssa.look("o/r", 7, 5, "conversation")
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/issues/comments/5/reactions", {"content": "eyes"})])
+
+    def test_refuses_a_comment_on_another_pr(self):
+        fake = self.use(FakeGh(issue_comments={
+            "/repos/o/r/issues/comments/5": {"issue_url": "https://api.github.com/repos/o/r/issues/8"}}))
+        with self.assertRaises(ssa.Refused):
+            ssa.look("o/r", 7, 5, "conversation")
+        self.assertEqual(fake.writes, [])
+
+
+class Confirm(Base):
+    def test_thumbs_up_then_resolves_an_open_thread(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)])]))
+        self.assertEqual(ssa.confirm("o/r", 7, 2), {"sealed": "+1", "resolved": "now"})
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/pulls/comments/2/reactions", {"content": "+1"}),
+                                       ("resolve", "T1")])
+
+    def test_leaves_an_already_resolved_thread_alone(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)], True, MAINTAINER)]))
+        self.assertEqual(ssa.confirm("o/r", 7, 2)["resolved"], "already")
+        self.assertNotIn(("resolve", "T1"), fake.writes)
+
+    def test_says_thanks_when_the_reaction_fails(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)])]))
+        fake.fail_thumbs = True
+        self.assertEqual(ssa.confirm("o/r", 7, 2)["sealed"], "thanks")
+        self.assertIn(("POST", "/repos/o/r/pulls/7/comments/1/replies", {"body": ssa.THANKS}), fake.writes)
+
+    def test_refuses_a_thread_someone_else_started(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, MAINTAINER), comment(2, AUTHOR)])]))
+        with self.assertRaises(ssa.Refused):
+            ssa.confirm("o/r", 7, 2)
+        self.assertEqual(fake.writes, [])
+
+    def test_a_blocking_thread_needs_a_rereview(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "**Blocking:** race"), comment(2, AUTHOR)])]))
+        with self.assertRaises(ssa.Refused):
+            ssa.confirm("o/r", 7, 2)
+        self.assertEqual(fake.writes, [])
+        self.assertEqual(ssa.confirm("o/r", 7, 2, rereview=True)["resolved"], "now")
+
+
+class Reopen(Base):
+    def test_reopens_a_thread_the_pr_author_resolved(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)], True, AUTHOR)]))
+        ssa.reopen("o/r", 7, "T1")
+        self.assertEqual(fake.writes, [("unresolve", "T1")])
+
+    def test_refuses_when_someone_else_resolved_it_or_it_is_open_or_not_mine(self):
+        for t in (thread("T1", [comment(1, ME)], True, MAINTAINER),
+                  thread("T1", [comment(1, ME)], True, None),
+                  thread("T1", [comment(1, ME)]),
+                  thread("T1", [comment(1, MAINTAINER)], True, AUTHOR)):
+            fake = self.use(FakeGh(threads=[t]))
+            with self.assertRaises(ssa.Refused):
+                ssa.reopen("o/r", 7, "T1")
+            self.assertEqual(fake.writes, [])
+
+
+class Reply(Base):
+    def write(self, body):
+        f = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False)
+        f.write(body)
+        f.close()
+        self.addCleanup(Path(f.name).unlink)
+        return f.name
+
+    GOOD = "Still standing: two retries can both charge.\n\n<details><summary>For Agents:</summary>\n\n`a.ts:4`\n\n</details>\n"
+
+    def test_posts_to_the_thread_root_when_answering_a_reply(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)])]))
+        ssa.reply("o/r", 7, self.write(self.GOOD), in_reply_to=2)
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/pulls/7/comments/1/replies", {"body": self.GOOD})])
+
+    def test_posts_in_the_conversation_without_a_thread(self):
+        fake = self.use(FakeGh())
+        ssa.reply("o/r", 7, self.write("Thanks, that fixes it."))
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/issues/7/comments", {"body": "Thanks, that fixes it."})])
+
+    def test_refuses_a_long_note_or_a_fold_that_will_not_render(self):
+        fake = self.use(FakeGh())
+        for body in (" ".join(["word"] * 81),
+                     "Fixed.\n\n<details><summary>For Agents:</summary>\n`a.ts:4`\n</details>",
+                     "<details><summary>For Agents:</summary>\n\nonly a fold\n\n</details>"):
+            with self.assertRaises(ssa.Refused):
+                ssa.reply("o/r", 7, self.write(body))
+        self.assertEqual(fake.writes, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
