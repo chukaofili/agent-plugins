@@ -132,9 +132,17 @@ def pending(repo, pr):
         # Bots stay in, flagged: a reviewer bot's finding gets an answer, a CI
         # notice doesn't, and only the caller can tell them apart.
         replies = cs[answered + 1:]
-        if replies:
+        # A 👍 (or the thanks fallback) on a thread still open means confirm
+        # stopped before resolving: list it so it gets retried.
+        last = cs[answered]
+        acked = i_thumbed(last) or (login(last).lower() == me and last["body"].strip() == THANKS)
+        needs_resolve = not replies and acked and not t["resolved"]
+        if replies or needs_resolve:
+            theirs = [c for c in cs[:answered + 1] if login(c).lower() != me]
             threads.append({"thread_id": t["id"], "root_id": cs[0]["databaseId"], "resolved": t["resolved"],
                             "resolved_by": t["resolved_by"], "blocking": cs[0]["body"].startswith(BLOCKING),
+                            "needs_resolve": needs_resolve,
+                            "acknowledged_id": theirs[-1]["databaseId"] if needs_resolve and theirs else None,
                             "replies": [{"id": c["databaseId"], "author": login(c), "body": c["body"],
                                          "bot": is_bot(c)} for c in replies]})
     mine = [c["createdAt"] for c in d["conversation"] if login(c).lower() == me]
