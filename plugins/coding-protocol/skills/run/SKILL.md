@@ -34,6 +34,7 @@ changes mid-way (an investigation turns into a fix), match again.
 | Replying in a PR's threads without a review | `ssa-reply` |
 | Unattended run | `unattended-run`, `delegate`, `usage-limits`, `handoff`, plus the row for the task |
 | Context running long, or picking up from a handoff file | `handoff` |
+| Explaining the current work simply, or the user is lost | `summarise` |
 
 A row names where to start, not a limit. Each skill's own description still
 loads it when its subject comes up.
