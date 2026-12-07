@@ -147,7 +147,8 @@ class Start(Base):
         with contextlib.redirect_stdout(out):
             self.assertEqual(ssa.main(["start", "o/r", "7"]), 1)
         printed = json.loads(out.getvalue())
-        self.assertIn("refused", printed)
+        self.assertIsInstance(printed["refused"], str)  # 3.1 callers read it as the reason
+        self.assertIn("so stop", printed["refused"])
         self.assertEqual((printed["needs_label"], printed["comment"], printed["labels"]), (True, "posted", []))
         self.assertNotIn("head", printed)  # nothing to review against
 
