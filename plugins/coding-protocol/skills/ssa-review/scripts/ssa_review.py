@@ -87,7 +87,8 @@ def first_line(label, head):
 
 def section(label, body):
     """The text under the label's exact ## heading, with template placeholders
-    (HTML comments) removed. None for a Ship, a missing heading or no text."""
+    (HTML comments outside code fences) removed. None for a Ship, a missing
+    heading or no text."""
     if label == "ship":
         return None
     heading, lines, fence = f"## {label.capitalize()}", None, None
@@ -99,7 +100,7 @@ def section(label, body):
                     and not line[opened.end():].strip():
                 fence = None
             if lines is not None:
-                lines.append(line)
+                lines.append((line, True))
             continue
         if opened:
             fence = opened.group(1)
@@ -108,8 +109,18 @@ def section(label, body):
         elif SECTION_END.match(line):
             break
         else:
-            lines.append(line)
-    text = re.sub(r"<!--.*?-->", "", "\n".join(lines or []), flags=re.S).strip()
+            lines.append((line, False))
+    # Strip placeholders run by run of prose: in a fence an HTML comment is code.
+    parts, prose = [], []
+    for line, code in lines or []:
+        if code:
+            parts.append(re.sub(r"<!--.*?-->", "", "\n".join(prose), flags=re.S))
+            parts.append(line)
+            prose = []
+        else:
+            prose.append(line)
+    parts.append(re.sub(r"<!--.*?-->", "", "\n".join(prose), flags=re.S))
+    text = "\n".join(parts).strip()
     return text or None
 
 
