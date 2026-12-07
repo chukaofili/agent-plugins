@@ -13,8 +13,10 @@ If the user names a topic ("/summarise the cache fix"), cover only that.
 ## Where to look
 
 Use this conversation first. If it says little (a fresh session), read the
-branch name, `git log`, `git status`, the diff against the main branch, and any
-plan or spec they touch. Check PR or CI state before stating it. If there is
+branch name, `git log`, `git status`, the diff against the PR's base branch,
+and any plan or spec they touch. With no PR, diff against the repository's
+default branch. In a stack, the base is the stage below, so the diff shows only
+this stage's work. Check PR or CI state before stating it. If there is
 still no clear task, say so instead of guessing.
 
 Read only. Reply in chat, and write no file.
