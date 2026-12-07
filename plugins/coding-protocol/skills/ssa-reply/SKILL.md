@@ -132,7 +132,9 @@ Each command prints JSON.
 
 `--head` is the commit you checked the fix at; `confirm` refuses if the PR
 has moved since. A reply you gave 👍 counts as answered, so `pending` stops
-listing it; a thread the author resolved without your 👍 still shows.
+listing it; a thread the author resolved without your 👍 still shows. A
+thread you acknowledged but couldn't resolve comes back with
+`"needs_resolve": true`: run `confirm` on its `acknowledged_id` again.
 `pending` returns bot comments flagged `"bot": true` instead of dropping
 them: skip a CI or deploy notice, but answer a reviewer bot's finding.
 A refused step exits 1 with the reason. Don't work around it by hand. No
