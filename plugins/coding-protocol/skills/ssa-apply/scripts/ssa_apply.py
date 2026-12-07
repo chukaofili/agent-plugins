@@ -28,6 +28,7 @@ import sys
 LABELS = ("ssa-ship", "ssa-show", "ssa-ask")
 ALWAYS_ASK = [".github/**"]  # as the merge gate: a change to the gate or CI is an Ask
 CONFIG = ".github/coding-protocol.json"
+SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")  # a # or ## heading ends a ## section, as GitHub renders it
 
 
 class Refused(Exception):
@@ -127,7 +128,7 @@ def section_text(heading, body):
     for line in body.splitlines():
         if lines is None:
             lines = [] if line.rstrip() == heading else None
-        elif line.startswith("## "):
+        elif SECTION_END.match(line):
             break
         else:
             lines.append(line)
