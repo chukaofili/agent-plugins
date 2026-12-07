@@ -217,8 +217,9 @@ the guard."
 
 Good: "If two payment retries arrive at the same moment, both can pass the
 balance check, and the customer is charged twice. For example, with a
-balance of 100, two charges of 80 both go through. Reading and updating the
-balance in one transaction at `src/billing/charge.ts:41` would stop it."
+balance of 100, two charges of 80 both go through. At
+`src/billing/charge.ts:41`, lock the balance row until the check and the
+update are done, so the second retry reads the new balance."
 
 ## The review
 
@@ -255,9 +256,9 @@ A risk area looks like this:
 <details><summary>Rollback: 1 blocking</summary>
 
 If we roll this back, the orders page breaks. The migration deletes the
-`orders.legacy_id` column, and the old code still reads it. A migration that
-can put the column back, or keeping it until the old code is gone, would fix
-it.
+`orders.legacy_id` column, and the old code still reads it. Putting the
+column back wouldn't help, because its values would be gone. Keep the column
+and its data until we can no longer roll back to the old code.
 
 </details>
 ```
