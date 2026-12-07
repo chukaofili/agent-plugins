@@ -69,7 +69,7 @@ fixes it.").
 - **"Fixed":** check the fix at the current head.
   - It resolves the concern: react 👍 to their reply. If the reaction can't
     be added, reply "Thanks, that fixes it." instead. Resolve the thread if
-    the author hasn't. Add a note only if there's something worth saying.
+    it is still open. Add a note only if there's something worth saying.
   - It's incomplete, or the concern is still there: don't react 👍 or
     resolve. Reply with what's missing. If the PR's author resolved your
     thread (`resolvedBy` matches the PR author), unresolve it, so what's
