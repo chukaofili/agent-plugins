@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""The GitHub steps of the ssa-reply skill, with its guards built in.
+
+Needs Python 3 (standard library only) and the `gh` CLI, signed in as the
+reviewer. Every command prints JSON. A step the skill forbids is refused:
+exit 1 with {"refused": "..."}. A GitHub error exits 2 with {"error": "..."}.
+
+  pending REPO PR                 what needs an answer: new replies in your
+                                  threads (resolved ones too) and mentions
+  look    REPO PR COMMENT [--conversation]
+                                  👀 on a comment, as soon as you start checking
+  confirm REPO PR COMMENT [--rereview]
+                                  the fix holds: 👍 on the reply (a thanks reply
+                                  if that fails), then resolve the thread if open
+  reopen  REPO PR THREAD          unresolve your thread, only if the PR's author
+                                  resolved it
+  reply   REPO PR BODY_FILE [--in-reply-to COMMENT]
+                                  post a reply after checking its shape
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+BLOCKING = "**Blocking:**"
+THANKS = "Thanks, that fixes it."
+NOTE_WORDS = 80
+
+PR_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    author { login } headRefOid
+    reviewThreads(first: 100) { pageInfo { hasNextPage } nodes {
+      id isResolved resolvedBy { login }
+      comments(first: 100) { nodes { databaseId body createdAt author { __typename login } } } } }
+    comments(last: 100) { nodes { databaseId body createdAt author { __typename login } } }
+    reviews(last: 100) { nodes { submittedAt author { login } } }
+  } }
+}"""
+RESOLVE = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }"
+UNRESOLVE = "mutation($id: ID!) { unresolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }"
+
+
+class Refused(Exception):
+    pass
+
+
+class GhError(Exception):
+    pass
+
+
+def run_gh(args, payload=None):
+    proc = subprocess.run(["gh", "api", *args], capture_output=True, text=True,
+                          input=None if payload is None else json.dumps(payload))
+    if proc.returncode != 0:
+        raise GhError(proc.stderr.strip() or proc.stdout.strip())
+    return json.loads(proc.stdout) if proc.stdout.strip() else {}
+
+
+gh = run_gh  # the tests swap in a fake
+
+
+def rest(method, path, body=None):
+    return gh(["-X", method, path] + (["--input", "-"] if body is not None else []), body)
+
+
+def graphql(query, **variables):
+    return gh(["graphql", "--input", "-"], {"query": query, "variables": variables}).get("data", {})
+
+
+def login(node):
+    return ((node or {}).get("author") or {}).get("login") or ""
+
+
+def is_bot(node):
+    author = (node or {}).get("author") or {}
+    return author.get("__typename") == "Bot" or login(node).endswith("[bot]")
+
+
+def load_pr(repo, pr):
+    owner, name = repo.split("/", 1)
+    data = graphql(PR_QUERY, owner=owner, name=name, number=pr)
+    p = data["repository"]["pullRequest"]
+    return {
+        "me": data["viewer"]["login"],
+        "author": login(p),
+        "head": p["headRefOid"],
+        "truncated": p["reviewThreads"]["pageInfo"]["hasNextPage"],
+        "threads": [{"id": t["id"], "resolved": t["isResolved"],
+                     "resolved_by": (t.get("resolvedBy") or {}).get("login"),
+                     "comments": t["comments"]["nodes"]} for t in p["reviewThreads"]["nodes"]],
+        "conversation": p["comments"]["nodes"],
+        "reviews": p["reviews"]["nodes"],
+    }
+
+
+def find_thread(pr_data, comment_id):
+    for t in pr_data["threads"]:
+        if any(c["databaseId"] == comment_id for c in t["comments"]):
+            return t
+    raise Refused(f"comment {comment_id} is not in a review thread on this PR")
+
+
+def mentions(body, who):
+    unquoted = "\n".join(line for line in (body or "").splitlines() if not line.lstrip().startswith(">"))
+    return re.search(rf"(?<![\w-])@{re.escape(who)}(?![\w-])", unquoted, re.I) is not None
+
+
+def pending(repo, pr):
+    d = load_pr(repo, pr)
+    me = d["me"].lower()
+    threads = []
+    for t in d["threads"]:
+        cs = t["comments"]
+        if not cs or login(cs[0]).lower() != me:
+            continue
+        last_mine = max(i for i, c in enumerate(cs) if login(c).lower() == me)
+        replies = [c for c in cs[last_mine + 1:] if not is_bot(c)]
+        if replies:
+            threads.append({"thread_id": t["id"], "root_id": cs[0]["databaseId"], "resolved": t["resolved"],
+                            "resolved_by": t["resolved_by"], "blocking": cs[0]["body"].startswith(BLOCKING),
+                            "replies": [{"id": c["databaseId"], "author": login(c), "body": c["body"]}
+                                        for c in replies]})
+    mine = [c["createdAt"] for c in d["conversation"] if login(c).lower() == me]
+    mine += [r["submittedAt"] for r in d["reviews"] if login(r).lower() == me and r.get("submittedAt")]
+    since = max(mine, default="")
+    conversation = [{"id": c["databaseId"], "author": login(c), "body": c["body"]}
+                    for c in d["conversation"]
+                    if c["createdAt"] > since and login(c).lower() != me and not is_bot(c)
+                    and mentions(c["body"], d["me"])]
+    return {"pr_author": d["author"], "head": d["head"], "threads_truncated": d["truncated"],
+            "threads": threads, "conversation": conversation}
+
+
+def look(repo, pr, comment_id, kind="review"):
+    if kind == "review":
+        find_thread(load_pr(repo, pr), comment_id)
+        segment = "pulls"
+    else:
+        found = rest("GET", f"/repos/{repo}/issues/comments/{comment_id}")
+        if not found.get("issue_url", "").endswith(f"/repos/{repo}/issues/{pr}"):
+            raise Refused(f"comment {comment_id} is not on {repo}#{pr}")
+        segment = "issues"
+    rest("POST", f"/repos/{repo}/{segment}/comments/{comment_id}/reactions", {"content": "eyes"})
+    return {"reacted": "eyes", "comment_id": comment_id}
+
+
+def confirm(repo, pr, comment_id, rereview=False):
+    d = load_pr(repo, pr)
+    t = find_thread(d, comment_id)
+    root = t["comments"][0]
+    if login(root).lower() != d["me"].lower():
+        raise Refused("you didn't start this thread; never resolve someone else's")
+    if root["databaseId"] == comment_id:
+        raise Refused("confirm the author's reply, not your own comment")
+    if root["body"].startswith(BLOCKING) and not rereview:
+        raise Refused("a Blocking thread is cleared only by a re-review (--rereview)")
+    try:
+        rest("POST", f"/repos/{repo}/pulls/comments/{comment_id}/reactions", {"content": "+1"})
+        sealed = "+1"
+    except GhError:
+        rest("POST", f"/repos/{repo}/pulls/{pr}/comments/{root['databaseId']}/replies", {"body": THANKS})
+        sealed = "thanks"
+    if t["resolved"]:
+        return {"sealed": sealed, "resolved": "already"}
+    graphql(RESOLVE, id=t["id"])
+    return {"sealed": sealed, "resolved": "now"}
+
+
+def reopen(repo, pr, thread_id):
+    d = load_pr(repo, pr)
+    t = next((t for t in d["threads"] if t["id"] == thread_id), None)
+    if t is None:
+        raise Refused(f"thread {thread_id} is not on {repo}#{pr}")
+    if not t["comments"] or login(t["comments"][0]).lower() != d["me"].lower():
+        raise Refused("you didn't start this thread")
+    if not t["resolved"]:
+        raise Refused("the thread is already open")
+    if (t["resolved_by"] or "").lower() != d["author"].lower():
+        raise Refused(f"resolved by {t['resolved_by'] or 'someone unknown'}, not the PR's author; leave it resolved")
+    graphql(UNRESOLVE, id=thread_id)
+    return {"reopened": thread_id}
+
+
+def shape_problems(body):
+    note, fold = (body.split("<details>", 1) + [""])[:2]
+    problems = []
+    if not note.strip():
+        problems.append("the note for the person comes first; it's missing")
+    if len(note.split()) > NOTE_WORDS:
+        problems.append(f"the note is {len(note.split())} words; keep it to {NOTE_WORDS}")
+    if fold:
+        if "<summary>For Agents:</summary>\n\n" not in fold:
+            problems.append("the fold needs '<summary>For Agents:</summary>' and a blank line after it")
+        if "\n\n</details>" not in fold:
+            problems.append("the fold needs a blank line before '</details>'")
+    return problems
+
+
+def reply(repo, pr, body_file, in_reply_to=None):
+    with open(body_file, encoding="utf-8") as f:
+        body = f.read()
+    problems = shape_problems(body)
+    if problems:
+        raise Refused("; ".join(problems))
+    if in_reply_to is None:
+        result = rest("POST", f"/repos/{repo}/issues/{pr}/comments", {"body": body})
+    else:
+        root = find_thread(load_pr(repo, pr), in_reply_to)["comments"][0]["databaseId"]
+        result = rest("POST", f"/repos/{repo}/pulls/{pr}/comments/{root}/replies", {"body": body})
+    return {"replied": True, "comment_id": result.get("id")}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("pending", "look", "confirm", "reopen", "reply"):
+        p = sub.add_parser(name)
+        p.add_argument("repo")
+        p.add_argument("pr", type=int)
+        if name in ("look", "confirm"):
+            p.add_argument("comment", type=int)
+    sub.choices["look"].add_argument("--conversation", action="store_true")
+    sub.choices["confirm"].add_argument("--rereview", action="store_true")
+    sub.choices["reopen"].add_argument("thread")
+    sub.choices["reply"].add_argument("body_file")
+    sub.choices["reply"].add_argument("--in-reply-to", type=int)
+    a = parser.parse_args(argv)
+    try:
+        if a.command == "pending":
+            out = pending(a.repo, a.pr)
+        elif a.command == "look":
+            out = look(a.repo, a.pr, a.comment, "conversation" if a.conversation else "review")
+        elif a.command == "confirm":
+            out = confirm(a.repo, a.pr, a.comment, a.rereview)
+        elif a.command == "reopen":
+            out = reopen(a.repo, a.pr, a.thread)
+        else:
+            out = reply(a.repo, a.pr, a.body_file, a.in_reply_to)
+    except Refused as e:
+        print(json.dumps({"refused": str(e)}))
+        return 1
+    except GhError as e:
+        print(json.dumps({"error": str(e)}))
+        return 2
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
