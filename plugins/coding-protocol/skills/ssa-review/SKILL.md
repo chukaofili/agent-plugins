@@ -282,7 +282,8 @@ and refuses a review that breaks it. Each command prints JSON.
 | Post the review | `ssa_review.py submit OWNER/REPO PR review.json` |
 
 Without exactly one `ssa-*` label, `start` posts the comment asking for one
-(once per PR), prints `{"needs_label": true, ...}` with exit 0, and gives you
+(not again if its ask is already there; two runs at the same moment can
+still both post), prints `{"needs_label": true, ...}` with exit 0, and gives you
 nothing to review: stop there.
 
 `review.json` holds `head` and `section_fingerprint` (both from `start`),

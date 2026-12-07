@@ -9,7 +9,8 @@ exit 1 with {"refused": "..."}. A GitHub error exits 2 with {"error": "..."}.
                                whether the Show/Ask section is there, review
                                rounds so far, and 👀 on the PR. Without
                                exactly one ssa-* label it reviews nothing:
-                               it comments asking for one (once) and prints
+                               it comments asking for one (not again if its
+                               ask is already there) and prints
                                {"needs_label": true, ...}
   submit REPO PR REVIEW_JSON   post one review, after checking it fits the
                                label and the PR hasn't moved
@@ -115,8 +116,9 @@ def asked_before(repo, pr, me):
 
 
 def ask_for_label(repo, pr, d):
-    """Comment once asking for exactly one label. A webhook may call start
-    again before anyone fixes the label; the marker keeps it to one ask."""
+    """Comment asking for exactly one label, unless my ask is already on the
+    PR. That stops a repeat when start runs again later; two starts running
+    at the same moment can both miss each other and post twice."""
     if asked_before(repo, pr, d["me"]):
         posted = "already posted"
     else:
