@@ -186,6 +186,12 @@ class Submit(Base):
         self.assertEqual(ssa.fingerprint("show", note.format(n=3)),
                          ssa.fingerprint("show", note.format(n=3).replace("<!-- placeholder -->", "")))
 
+    def test_a_fence_inside_a_hidden_placeholder_is_not_a_note(self):
+        # GitHub hides the whole comment, fence and all: the Show section is empty.
+        body = "## Show\n<!--\nWhat should the reviewer look at? For example:\n```\nsee retry.ts\n```\n-->\n\n# Testing\nran it"
+        fake = self.use(FakeGh(body=body))
+        self.refused(fake, self.review("APPROVE", FIRST["show"]))
+
     def test_no_approval_when_the_show_or_ask_section_is_missing(self):
         fake = self.use(FakeGh(body="no section"))
         self.refused(fake, self.review("APPROVE", FIRST["show"]))
