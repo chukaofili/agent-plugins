@@ -61,6 +61,11 @@ class FakeGh:
         if self.fail_thumbs and path.endswith("/reactions") and payload == {"content": "+1"}:
             raise ssa.GhError("HTTP 403")
         self.writes.append((method, path, payload))
+        if path.startswith("/repos/o/r/pulls/7/comments/") and path.endswith("/replies"):
+            root = int(path.split("/")[-2])
+            for t in self.threads:
+                if t["comments"]["nodes"][0]["databaseId"] == root:
+                    t["comments"]["nodes"].append(comment(999, ME, payload["body"]))
         if path.startswith("/repos/o/r/pulls/comments/") and payload == {"content": "+1"}:
             cid = int(path.split("/")[-2])
             for t in self.threads:
@@ -124,11 +129,29 @@ class Pending(Base):
         ssa.confirm("o/r", 7, 2, HEAD)  # the retry
         self.assertEqual(ssa.pending("o/r", 7)["threads"], [])
 
-    def test_a_thanks_whose_resolve_failed_stays_listed(self):
-        self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed"),
-                                               comment(3, ME, ssa.THANKS)])]))
+    def test_a_thanks_whose_resolve_failed_stays_listed_for_the_reply_it_checked(self):
+        fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed")])]))
+        fake.fail_thumbs = fake.fail_resolve = True
+        with self.assertRaises(ssa.GhError):
+            ssa.confirm("o/r", 7, 2, HEAD)
         [t1] = ssa.pending("o/r", 7)["threads"]
         self.assertEqual((t1["needs_resolve"], t1["acknowledged_id"], t1["replies"]), (True, 2, []))
+
+    def test_a_newer_reply_before_the_thanks_stays_unchecked(self):
+        # The thanks names reply 2; reply 3 arrived first and nobody checked it.
+        self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed"),
+                                               comment(3, AUTHOR, "also changed the retry"),
+                                               comment(4, ME, ssa.thanks_for(2))])]))
+        [t1] = ssa.pending("o/r", 7)["threads"]
+        self.assertEqual(([r["id"] for r in t1["replies"]], t1["needs_resolve"], t1["acknowledged_id"]),
+                         ([3], False, None))
+
+    def test_a_thanks_that_names_no_reply_answers_nothing(self):
+        # Which reply it checked can't be recovered, so the caller chooses.
+        self.use(FakeGh(threads=[thread("T1", [comment(1, ME, "nit: x"), comment(2, AUTHOR, "fixed"),
+                                               comment(3, AUTHOR, "and this"), comment(4, ME, ssa.THANKS)])]))
+        [t1] = ssa.pending("o/r", 7)["threads"]
+        self.assertEqual(([r["id"] for r in t1["replies"]], t1["needs_resolve"]), ([2, 3], False))
 
     def test_a_reply_after_my_thumbs_up_is_new(self):
         self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR, thumbs=[ME]),
@@ -185,7 +208,7 @@ class Confirm(Base):
         fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR)])]))
         fake.fail_thumbs = True
         self.assertEqual(ssa.confirm("o/r", 7, 2, HEAD)["sealed"], "thanks")
-        self.assertIn(("POST", "/repos/o/r/pulls/7/comments/1/replies", {"body": ssa.THANKS}), fake.writes)
+        self.assertIn(("POST", "/repos/o/r/pulls/7/comments/1/replies", {"body": ssa.thanks_for(2)}), fake.writes)
 
     def test_refuses_my_own_follow_up_instead_of_their_reply(self):
         fake = self.use(FakeGh(threads=[thread("T1", [comment(1, ME), comment(2, AUTHOR), comment(3, ME, "also")])]))
