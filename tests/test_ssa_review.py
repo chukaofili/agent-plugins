@@ -177,6 +177,15 @@ class Submit(Base):
             read = ssa.fingerprint("show", note.format(fence=fence, n=1))  # the example the reviewer read
             self.refused(fake, self.review("APPROVE", FIRST["show"], section=read))
 
+    def test_an_html_comment_in_a_code_fence_is_part_of_the_note(self):
+        note = "## Show\nThe template:\n\n```html\n<!-- Retry attempts: {n} -->\n```\n<!-- placeholder -->"
+        fake = self.use(FakeGh(body=note.format(n=3)))
+        read = ssa.fingerprint("show", note.format(n=1))  # the example the reviewer read
+        self.refused(fake, self.review("APPROVE", FIRST["show"], section=read))
+        # A placeholder outside the fence is still not part of the note.
+        self.assertEqual(ssa.fingerprint("show", note.format(n=3)),
+                         ssa.fingerprint("show", note.format(n=3).replace("<!-- placeholder -->", "")))
+
     def test_no_approval_when_the_show_or_ask_section_is_missing(self):
         fake = self.use(FakeGh(body="no section"))
         self.refused(fake, self.review("APPROVE", FIRST["show"]))
