@@ -238,12 +238,17 @@ prints JSON.
 
 `audit` needs `git`; `label` needs `gh`. Both read `ask_paths` from the
 default branch, as the gate does; `--base` only sets where the diff starts.
-A config that can't be read or parsed is an error, not an empty list, and a
-pattern the script can't match like the gate (an extglob such as `+(a|b)`,
-a range such as `{1..3}`, a POSIX class such as `[[:alpha:]]`, or a
-backslash escape, or a `..` segment) is refused, so check those by hand. A renamed
-file counts at both its old and new path, as it does for the gate. A match in `ask_paths_matched` makes
-the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
+A config that can't be read or parsed is an error, not an empty list. A
+renamed file counts at both its old and new path, as it does for the gate.
+
+With `node` 22.5 or later installed, the script asks the gate's own matcher,
+so the two can't disagree; `"matcher": "node"` in the output says so.
+Without it, a Python copy answers (`"matcher": "python"`) and refuses the
+patterns it can't match the same way: an extglob such as `+(a|b)`, a range
+such as `{1..3}`, a POSIX class such as `[[:alpha:]]`, a backslash escape
+or a `..` segment. Check those by hand, or install Node.
+
+A match in `ask_paths_matched` makes the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
 A refused step exits 1 with the reason. No script, or no Python? Do the
 same checks by hand as above.
 
