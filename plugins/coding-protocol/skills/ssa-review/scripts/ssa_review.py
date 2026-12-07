@@ -18,7 +18,9 @@ REVIEW_JSON is a file:
 
 import argparse
 import base64
+import hashlib
 import json
+import re
 import subprocess
 import sys
 
@@ -31,7 +33,7 @@ EVENTS = {"ship": {"APPROVE", "COMMENT"}, "show": {"APPROVE", "COMMENT"},
 PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+  repository(owner: $owner, name: $name) { defaultBranchRef { name } pullRequest(number: $number) {
     headRefOid baseRefName body author { login }
     labels(first: 50) { nodes { name } }
     reviews(first: 100) { nodes { body author { login } } }
@@ -74,24 +76,45 @@ def load_pr(repo, pr):
     if len(labels) != 1:
         raise Refused(f"the PR has {len(labels)} ssa-* labels; comment asking for exactly one, and stop")
     return {"me": data["viewer"]["login"], "label": labels[0], "head": p["headRefOid"],
-            "base": p["baseRefName"], "body": p["body"] or "", "reviews": p["reviews"]["nodes"]}
+            "default": data["repository"]["defaultBranchRef"]["name"], "body": p["body"] or "", "reviews": p["reviews"]["nodes"]}
 
 
 def first_line(label, head):
     return f"**SSA: {label.capitalize()}** · reviewed `{head[:12]}`"
 
 
-def section_present(label, body):
+def section(label, body):
+    """The text under the label's exact ## heading, with template placeholders
+    (HTML comments) removed. None for a Ship, a missing heading or no text."""
     if label == "ship":
         return None
-    heading = f"## {label.capitalize()}"
-    return any(line.rstrip() == heading for line in body.splitlines())
+    heading, lines = f"## {label.capitalize()}", None
+    for line in body.splitlines():
+        if lines is None:
+            lines = [] if line.rstrip() == heading else None
+        elif line.startswith("## "):
+            break
+        else:
+            lines.append(line)
+    text = re.sub(r"<!--.*?-->", "", "\n".join(lines or []), flags=re.S).strip()
+    return text or None
 
 
-def max_rounds(repo, base):
-    """From the base branch's gate config, so a PR can't raise its own limit."""
+def fingerprint(label, body):
+    """Ties a review to the note it answered: submit refuses if it changed."""
+    text = section(label, body)
+    return hashlib.sha256(text.encode()).hexdigest()[:16] if text else None
+
+
+def section_present(label, body):
+    return None if label == "ship" else section(label, body) is not None
+
+
+def max_rounds(repo, branch):
+    """From the default branch's gate config, as the merge gate reads it: a PR,
+    or a lower stage of its stack, can't change its own limit."""
     try:
-        found = rest("GET", f"/repos/{repo}/contents/.github/coding-protocol.json?ref={base}")
+        found = rest("GET", f"/repos/{repo}/contents/.github/coding-protocol.json?ref={branch}")
         return json.loads(base64.b64decode(found["content"])).get("max_review_rounds")
     except (GhError, KeyError, ValueError):
         return None
@@ -102,13 +125,14 @@ def start(repo, pr):
     rounds = sum(1 for r in d["reviews"]
                  if ((r.get("author") or {}).get("login") or "").lower() == d["me"].lower()
                  and (r.get("body") or "").startswith("**SSA:"))
-    limit = max_rounds(repo, d["base"])
+    limit = max_rounds(repo, d["default"])
     try:
         rest("POST", f"/repos/{repo}/issues/{pr}/reactions", {"content": "eyes"})
     except GhError:
         pass  # 👀 says the review started; it never stops one
     return {"label": d["label"], "head": d["head"], "first_line": first_line(d["label"], d["head"]),
-            "section_present": section_present(d["label"], d["body"]), "rounds_so_far": rounds,
+            "section_present": section_present(d["label"], d["body"]),
+            "section_fingerprint": fingerprint(d["label"], d["body"]), "rounds_so_far": rounds,
             "max_review_rounds": limit, "past_round_limit": limit is not None and rounds >= limit}
 
 
@@ -126,8 +150,11 @@ def problems(d, review):
         found.append(f"the body must start with: {expected}")
     if label == "ship" and body != expected:
         found.append("a Ship review's body is the first line alone; findings go in inline comments")
+    if label != "ship" and review.get("section_fingerprint") != fingerprint(label, d["body"]):
+        found.append(f"the ## {label.capitalize()} section changed since start, or review.json has no "
+                     "section_fingerprint: re-read it and run start again")
     if section_present(label, d["body"]) is False and event == "APPROVE":
-        found.append(f"the ## {label.capitalize()} section is missing: comment instead of approving")
+        found.append(f"the ## {label.capitalize()} section is missing or empty: comment instead of approving")
     blocking = [c for c in comments if (c.get("body") or "").startswith(BLOCKING)]
     for c in comments:
         text = c.get("body") or ""
