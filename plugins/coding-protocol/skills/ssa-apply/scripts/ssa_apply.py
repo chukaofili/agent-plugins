@@ -76,7 +76,8 @@ def _segment(name, pattern):
     # never matches a name that starts with a dot.
     if name.startswith(".") and not pattern.startswith("."):
         return False
-    return fnmatch.fnmatchcase(name, pattern)
+    # Node negates a class with [^...] as well as [!...]; fnmatch knows only [!...].
+    return fnmatch.fnmatchcase(name, re.sub(r"\[\^", "[!", pattern))
 
 
 def _match(parts, globs):
@@ -99,7 +100,9 @@ def expand(glob):
 
 
 def matches(path, glob):
-    if re.search(r"[+@!?*]\(", glob) or re.search(r"\{[^{}]*\.\.[^{}]*\}", glob):
+    # Syntax the gate's matcher reads one way and fnmatch another: extglobs,
+    # brace ranges, POSIX classes such as [[:alpha:]] and backslash escapes.
+    if re.search(r"[+@!?*]\(|\{[^{}]*\.\.[^{}]*\}|\[:|\\", glob):
         raise Refused(f"ask_paths has {glob!r}, which this script can't match the way the gate does; "
                       "check the ask list by hand")
     return any(_match(path.split("/"), g.split("/")) for g in expand(glob))
