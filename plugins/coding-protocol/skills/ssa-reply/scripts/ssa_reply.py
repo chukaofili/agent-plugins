@@ -27,6 +27,12 @@ import sys
 
 BLOCKING = "**Blocking:**"
 THANKS = "Thanks, that fixes it."
+CONFIRMED = re.compile(r"<!-- ssa-reply:confirmed:(\d+) -->")
+
+
+def thanks_for(reply_id):
+    """The fallback when 👍 fails, naming (invisibly) the reply that was checked."""
+    return f"{THANKS}\n\n<!-- ssa-reply:confirmed:{reply_id} -->"
 NOTE_WORDS = 80
 
 PR_QUERY = """
@@ -117,6 +123,30 @@ def mentions(body, who):
     return re.search(rf"(?<![\w-])@{re.escape(who)}(?![\w-])", unquoted, re.I) is not None
 
 
+def answered_through(cs, me):
+    """How far a thread is answered, and whether that point is an
+    acknowledgement. My comment answers up to itself; my 👍 answers up to the
+    reply it's on; a thanks fallback answers up to the reply it names, not
+    past it, so a reply that arrived meanwhile stays unchecked. A thanks
+    that names no reply answers nothing: the caller must choose. Resolving
+    alone answers nothing either: the author may have resolved a reply I
+    haven't checked."""
+    answered, acked = 0, False
+    position = {c["databaseId"]: i for i, c in enumerate(cs)}
+    for i, c in enumerate(cs):
+        if login(c).lower() == me:
+            named = CONFIRMED.search(c["body"] or "")
+            if named and int(named.group(1)) in position:
+                j = position[int(named.group(1))]
+                if j >= answered:
+                    answered, acked = j, True
+            elif (c["body"] or "").strip() != THANKS and i >= answered:
+                answered, acked = i, False
+        elif i_thumbed(c) and i >= answered:
+            answered, acked = i, True
+    return answered, acked
+
+
 def pending(repo, pr):
     d = load_pr(repo, pr)
     me = d["me"].lower()
@@ -125,24 +155,18 @@ def pending(repo, pr):
         cs = t["comments"]
         if not cs or login(cs[0]).lower() != me:
             continue
-        # Answered up to my last comment or my last 👍 (confirm's
-        # acknowledgement). Resolving alone answers nothing: the author may
-        # have resolved a reply I haven't checked.
-        answered = max(i for i, c in enumerate(cs) if login(c).lower() == me or i_thumbed(c))
+        answered, acked = answered_through(cs, me)
         # Bots stay in, flagged: a reviewer bot's finding gets an answer, a CI
         # notice doesn't, and only the caller can tell them apart.
-        replies = cs[answered + 1:]
-        # A 👍 (or the thanks fallback) on a thread still open means confirm
-        # stopped before resolving: list it so it gets retried.
-        last = cs[answered]
-        acked = i_thumbed(last) or (login(last).lower() == me and last["body"].strip() == THANKS)
+        replies = [c for c in cs[answered + 1:] if login(c).lower() != me]
+        # An acknowledgement on a thread still open means confirm stopped
+        # before resolving: list it so it gets retried.
         needs_resolve = not replies and acked and not t["resolved"]
         if replies or needs_resolve:
-            theirs = [c for c in cs[:answered + 1] if login(c).lower() != me]
             threads.append({"thread_id": t["id"], "root_id": cs[0]["databaseId"], "resolved": t["resolved"],
                             "resolved_by": t["resolved_by"], "blocking": cs[0]["body"].startswith(BLOCKING),
                             "needs_resolve": needs_resolve,
-                            "acknowledged_id": theirs[-1]["databaseId"] if needs_resolve and theirs else None,
+                            "acknowledged_id": cs[answered]["databaseId"] if needs_resolve else None,
                             "replies": [{"id": c["databaseId"], "author": login(c), "body": c["body"],
                                          "bot": is_bot(c)} for c in replies]})
     mine = [c["createdAt"] for c in d["conversation"] if login(c).lower() == me]
@@ -185,7 +209,7 @@ def confirm(repo, pr, comment_id, head, rereview=False):
         rest("POST", f"/repos/{repo}/pulls/comments/{comment_id}/reactions", {"content": "+1"})
         sealed = "+1"
     except GhError:
-        rest("POST", f"/repos/{repo}/pulls/{pr}/comments/{root['databaseId']}/replies", {"body": THANKS})
+        rest("POST", f"/repos/{repo}/pulls/{pr}/comments/{root['databaseId']}/replies", {"body": thanks_for(comment_id)})
         sealed = "thanks"
     if t["resolved"]:
         return {"sealed": sealed, "resolved": "already"}
