@@ -7,7 +7,10 @@ exit 1 with {"refused": "..."}. A GitHub error exits 2 with {"error": "..."}.
 
   start  REPO PR               before reviewing: the label, the pinned head,
                                whether the Show/Ask section is there, review
-                               rounds so far, and 👀 on the PR
+                               rounds so far, and 👀 on the PR. Without
+                               exactly one ssa-* label it reviews nothing:
+                               it comments asking for one (once) and prints
+                               {"needs_label": true, ...}
   submit REPO PR REVIEW_JSON   post one review, after checking it fits the
                                label and the PR hasn't moved
 
@@ -27,6 +30,7 @@ import sys
 BLOCKING = "**Blocking:**"
 COMMENT_WORDS = 80
 LABELS = {"ssa-ship": "ship", "ssa-show": "show", "ssa-ask": "ask"}
+NEEDS_LABEL = "<!-- ssa-review:needs-label -->"
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")  # a # or ## heading ends a ## section, as GitHub renders it
 EVENTS = {"ship": {"APPROVE", "COMMENT"}, "show": {"APPROVE", "COMMENT"},
@@ -38,6 +42,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { defaultBranchRef { name } pullRequest(number: $number) {
     headRefOid baseRefName body author { login }
     labels(first: 50) { nodes { name } }
+    comments(last: 100) { nodes { body author { login } } }
     reviews(first: 100) { nodes { body author { login } } }
   } }
 }"""
@@ -74,11 +79,37 @@ def load_pr(repo, pr):
     owner, name = repo.split("/", 1)
     data = graphql(PR_QUERY, owner=owner, name=name, number=pr)
     p = data["repository"]["pullRequest"]
-    labels = [LABELS[n["name"]] for n in p["labels"]["nodes"] if n["name"] in LABELS]
-    if len(labels) != 1:
-        raise Refused(f"the PR has {len(labels)} ssa-* labels; comment asking for exactly one, and stop")
-    return {"me": data["viewer"]["login"], "label": labels[0], "head": p["headRefOid"],
-            "default": data["repository"]["defaultBranchRef"]["name"], "body": p["body"] or "", "reviews": p["reviews"]["nodes"]}
+    labels = [n["name"] for n in p["labels"]["nodes"] if n["name"] in LABELS]
+    return {"me": data["viewer"]["login"], "labels": labels,
+            "label": LABELS[labels[0]] if len(labels) == 1 else None, "head": p["headRefOid"],
+            "default": data["repository"]["defaultBranchRef"]["name"], "body": p["body"] or "",
+            "reviews": p["reviews"]["nodes"], "comments": p["comments"]["nodes"]}
+
+
+def is_mine(node, me):
+    return ((node.get("author") or {}).get("login") or "").lower() == me.lower()
+
+
+def label_request(labels):
+    """The comment on a PR the reviewer won't review yet, in plain words."""
+    if labels:
+        named = " and ".join(f"`{n}`" for n in labels)
+        why = f"this PR has more than one SSA label ({named}). Keep the one that says"
+    else:
+        why = "this PR has no SSA label. Add one of `ssa-ship`, `ssa-show` or `ssa-ask` to say"
+    return (f"Not reviewing yet: {why} how closely it needs reviewing, then ask for a review again. "
+            "The `ssa-apply` skill says which one fits.\n\n" + NEEDS_LABEL)
+
+
+def ask_for_label(repo, pr, d):
+    """Comment once asking for exactly one label. A webhook may call start
+    again before anyone fixes the label; the marker keeps it to one ask."""
+    if any(NEEDS_LABEL in (c.get("body") or "") and is_mine(c, d["me"]) for c in d["comments"]):
+        posted = "already posted"
+    else:
+        rest("POST", f"/repos/{repo}/issues/{pr}/comments", {"body": label_request(d["labels"])})
+        posted = "posted"
+    return {"needs_label": True, "labels": d["labels"], "comment": posted}
 
 
 def first_line(label, head):
@@ -169,9 +200,9 @@ def max_rounds(repo, branch):
 
 def start(repo, pr):
     d = load_pr(repo, pr)
-    rounds = sum(1 for r in d["reviews"]
-                 if ((r.get("author") or {}).get("login") or "").lower() == d["me"].lower()
-                 and (r.get("body") or "").startswith("**SSA:"))
+    if d["label"] is None:
+        return ask_for_label(repo, pr, d)
+    rounds = sum(1 for r in d["reviews"] if is_mine(r, d["me"]) and (r.get("body") or "").startswith("**SSA:"))
     limit = max_rounds(repo, d["default"])
     try:
         rest("POST", f"/repos/{repo}/issues/{pr}/reactions", {"content": "eyes"})
@@ -222,6 +253,8 @@ def submit(repo, pr, review_file):
     with open(review_file, encoding="utf-8") as f:
         review = json.load(f)
     d = load_pr(repo, pr)
+    if d["label"] is None:
+        raise Refused(f"the PR has {len(d['labels'])} ssa-* labels; run start, which asks for exactly one")
     found = problems(d, review)
     if found:
         raise Refused("; ".join(found))
