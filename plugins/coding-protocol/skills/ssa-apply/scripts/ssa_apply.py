@@ -106,7 +106,17 @@ def matches(path, glob):
     if re.search(r"[+@!?*]\(|\{[^{}]*\.\.[^{}]*\}|\[:|\\|(^|/)\.\.(/|$)", glob):
         raise Refused(f"ask_paths has {glob!r}, which this script can't match the way the gate does; "
                       "check the ask list by hand")
+    path, glob = utf16(path), utf16(glob)
     return any(_match(path.split("/"), segments(g)) for g in expand(glob))
+
+
+def utf16(text):
+    """Characters past U+FFFF as their two UTF-16 halves. The gate's matcher
+    runs on JavaScript strings, where ? and [...] match one half, so src/??.ts
+    matches src/😀.ts there; matching on halves here gives the same answers."""
+    return "".join(c if ord(c) < 0x10000 else
+                   chr(0xD800 + ((ord(c) - 0x10000) >> 10)) + chr(0xDC00 + ((ord(c) - 0x10000) & 0x3FF))
+                   for c in text)
 
 
 def segments(glob):
