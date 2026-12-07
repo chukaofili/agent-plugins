@@ -1,0 +1,145 @@
+"""Tests for skills/ssa-review/scripts/ssa_review.py, against a fake `gh`."""
+
+import base64
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "plugins/coding-protocol/skills/ssa-review/scripts/ssa_review.py"
+spec = importlib.util.spec_from_file_location("ssa_review", SCRIPT)
+ssa = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ssa)
+
+ME, HEAD = "jarvis", "0123456789abcdef0123"
+FIRST = {"ship": "**SSA: Ship** · reviewed `0123456789ab`",
+         "show": "**SSA: Show** · reviewed `0123456789ab`",
+         "ask": "**SSA: Ask** · reviewed `0123456789ab`"}
+
+
+class FakeGh:
+    def __init__(self, labels=("ssa-show",), body="## Show\nLook at the guard.", head=HEAD,
+                 my_reviews=(), config=None):
+        self.labels, self.body, self.head = list(labels), body, head
+        self.my_reviews, self.config = list(my_reviews), config
+        self.writes = []
+
+    def __call__(self, args, payload=None):
+        if args[0] == "graphql":
+            return {"data": {"viewer": {"login": ME}, "repository": {"pullRequest": {
+                "headRefOid": self.head, "baseRefName": "main", "body": self.body, "author": {"login": "chuka"},
+                "labels": {"nodes": [{"name": n} for n in self.labels + ["merge-auto"]]},
+                "reviews": {"nodes": [{"author": {"login": ME}, "body": b} for b in self.my_reviews]
+                            + [{"author": {"login": "other"}, "body": "**SSA: Show** · x"}]}}}}}
+        method, path = args[1], args[2]
+        if method == "GET":
+            if self.config is None:
+                raise ssa.GhError("HTTP 404")
+            assert path == "/repos/o/r/contents/.github/coding-protocol.json?ref=main"
+            return {"content": base64.b64encode(json.dumps(self.config).encode()).decode()}
+        self.writes.append((method, path, payload))
+        return {"id": 42}
+
+
+class Base(unittest.TestCase):
+    def use(self, fake):
+        original = ssa.gh
+        ssa.gh = fake
+        self.addCleanup(setattr, ssa, "gh", original)
+        return fake
+
+
+class Start(Base):
+    def test_pins_the_head_and_reports_label_section_and_rounds(self):
+        fake = self.use(FakeGh(my_reviews=["**SSA: Show** · reviewed `a`", "a thread reply", ""],
+                               config={"max_review_rounds": 1}))
+        out = ssa.start("o/r", 7)
+        self.assertEqual((out["label"], out["head"], out["section_present"]), ("show", HEAD, True))
+        self.assertEqual((out["rounds_so_far"], out["max_review_rounds"], out["past_round_limit"]), (1, 1, True))
+        self.assertEqual(out["first_line"], FIRST["show"])
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/issues/7/reactions", {"content": "eyes"})])
+
+    def test_works_without_a_gate_config(self):
+        self.use(FakeGh(labels=("ssa-ship",), body=""))
+        out = ssa.start("o/r", 7)
+        self.assertEqual((out["max_review_rounds"], out["past_round_limit"], out["section_present"]),
+                         (None, False, None))
+
+    def test_a_section_must_use_the_exact_heading(self):
+        self.use(FakeGh(labels=("ssa-ask",), body="### Ask\nIs this safe?"))
+        self.assertFalse(ssa.start("o/r", 7)["section_present"])
+
+    def test_refuses_without_exactly_one_label(self):
+        for labels in ((), ("ssa-show", "ssa-ask")):
+            fake = self.use(FakeGh(labels=labels))
+            with self.assertRaises(ssa.Refused):
+                ssa.start("o/r", 7)
+            self.assertEqual(fake.writes, [])
+
+
+class Submit(Base):
+    def review(self, event, body, comments=(), head=HEAD):
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"head": head, "event": event, "body": body, "comments": list(comments)}, f)
+        f.close()
+        self.addCleanup(Path(f.name).unlink)
+        return f.name
+
+    def refused(self, fake, path):
+        with self.assertRaises(ssa.Refused):
+            ssa.submit("o/r", 7, path)
+        self.assertEqual(fake.writes, [])
+
+    def test_posts_the_review_pinned_to_the_head(self):
+        fake = self.use(FakeGh())
+        comments = [{"path": "a.ts", "line": 4, "body": "nit: plainer name"}]
+        ssa.submit("o/r", 7, self.review("APPROVE", FIRST["show"] + "\n\nLooks right.", comments))
+        self.assertEqual(fake.writes, [("POST", "/repos/o/r/pulls/7/reviews", {
+            "commit_id": HEAD, "event": "APPROVE", "body": FIRST["show"] + "\n\nLooks right.",
+            "comments": [{"path": "a.ts", "line": 4, "side": "RIGHT", "body": "nit: plainer name"}]})])
+
+    def test_refuses_when_the_pr_moved(self):
+        fake = self.use(FakeGh(head="ffff" + HEAD[4:]))
+        self.refused(fake, self.review("APPROVE", FIRST["show"]))
+
+    def test_refuses_a_first_line_that_does_not_match(self):
+        fake = self.use(FakeGh())
+        self.refused(fake, self.review("APPROVE", FIRST["ask"]))
+        self.refused(fake, self.review("APPROVE", "Looks good"))
+
+    def test_a_ship_body_is_the_first_line_alone(self):
+        fake = self.use(FakeGh(labels=("ssa-ship",), body=""))
+        self.refused(fake, self.review("APPROVE", FIRST["ship"] + "\n\nextra"))
+        ssa.submit("o/r", 7, self.review("APPROVE", FIRST["ship"]))
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_never_requests_changes_on_a_show_or_ship(self):
+        self.refused(self.use(FakeGh()), self.review("REQUEST_CHANGES", FIRST["show"]))
+        self.refused(self.use(FakeGh(labels=("ssa-ship",), body="")), self.review("REQUEST_CHANGES", FIRST["ship"]))
+
+    def test_show_comments_start_nit_or_suggestion_and_stay_short(self):
+        fake = self.use(FakeGh())
+        self.refused(fake, self.review("COMMENT", FIRST["show"], [{"path": "a", "line": 1, "body": "rename this"}]))
+        long = "nit: " + " ".join(["word"] * 80)
+        self.refused(fake, self.review("COMMENT", FIRST["show"], [{"path": "a", "line": 1, "body": long}]))
+
+    def test_blocking_findings_and_request_changes_go_together_on_an_ask(self):
+        ask = dict(labels=("ssa-ask",), body="## Ask\nSafe?")
+        blocking = [{"path": "a", "line": 1, "body": "**Blocking:** two retries both charge"}]
+        self.refused(self.use(FakeGh(**ask)), self.review("APPROVE", FIRST["ask"], blocking))
+        self.refused(self.use(FakeGh(**ask)), self.review("REQUEST_CHANGES", FIRST["ask"]))
+        self.refused(self.use(FakeGh()), self.review("COMMENT", FIRST["show"], blocking))
+        fake = self.use(FakeGh(**ask))
+        ssa.submit("o/r", 7, self.review("REQUEST_CHANGES", FIRST["ask"], blocking))
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_no_approval_when_the_show_or_ask_section_is_missing(self):
+        fake = self.use(FakeGh(body="no section"))
+        self.refused(fake, self.review("APPROVE", FIRST["show"]))
+        ssa.submit("o/r", 7, self.review("COMMENT", FIRST["show"]))
+        self.assertEqual(len(fake.writes), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
