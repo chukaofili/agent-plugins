@@ -48,19 +48,26 @@ what changes.
 ## How the other skills apply here
 
 **As they are:** `unattended-run` (except its full gates, rule 3 below),
-`coding-process`, `codebase-design`, `domain-docs`, `delegate`,
-`usage-limits`, `handoff`, `ssa-apply`, `ssa-reply`, `to-spec`, `to-tickets`,
-`summarise`.
+`codebase-design`, `domain-docs`, `to-spec`, `to-tickets`, `summarise`.
 
 **With a change:**
 
+- **`coding-process`.** Its Debugging section says to reproduce the problem,
+  propose fixes and wait for approval. Here, reproducing means writing the
+  failing test and tracing the code by reading, not running it. When the task
+  is itself a fix (a maintainer's bug ticket, or a request to fix a failing
+  PR), that request approves the fix for the cause you found, so don't stop
+  and wait. A fix that needs a design or scope decision is still flagged, not
+  built. "Compiling and passing on its own" is checked by reading, and CI
+  confirms it.
 - **`tdd`.** Keep the discipline: one tracer-bullet slice at a time, each
   with its test, at the agreed seams, a bug fix starting from the test that
   reproduces it, and the same idea of a good test. What changes is that you
   can't watch red. Write the slice's test and code together, in one commit
   that should be green; push no red-only commit. In the Testing section, name
   each slice's test and the assertion that should fail without the change,
-  marked as expected, not observed.
+  marked as expected, not observed. This is how `AGENTS.md` rule 10 holds
+  here.
 - **`testing`.** The bar is unchanged: unit plus at least one integration
   test, E2E for UI, a regression test for a bug. Write them against the
   harnesses the repo already has; never set one up. "Believe a test only
@@ -87,6 +94,28 @@ what changes.
 - **`merge-gate`.** The author's side applies. Don't merge: the four checks
   include green CI, which you don't wait for. A red `merge-gate` check on your
   PR is normal, not a failure to fix.
+- **`delegate`.** Helpers can't see this skill, so every brief carries the
+  sandbox rules: no installs, builds or test runs, test and code in one
+  commit, and a return that names each test's expected failure, not an
+  observed one. The brief's "check" is something to read or grep, and you
+  review a return by reading its diff. Helpers share a small sandbox, so
+  run fewer at once.
+- **`handoff`.** "Done and verified" means checked by reading, or by a CI
+  run whose result you read; never by a local run. Picking up from a
+  handoff, read the PR's checks instead of re-running anything.
+- **`usage-limits`.** Harness docs aren't on GitHub, so without a `Usage
+  check` line or a usage tool in the harness, this is "Found no way to
+  check". At the cap, don't hold the sandbox open with a timer: commit,
+  push, write the handoff and stop, unless the harness has a wake tool.
+- **`ssa-apply`.** If the labels don't exist, `setup` doesn't run here: use
+  its fallback (the `Review intent` line first in the body) and flag the
+  missing labels. Its script only calls `git` and `gh`, so use it if
+  `python3` is there; without `node`, check the patterns it refuses by hand.
+- **`ssa-reply`.** As the author, verify a finding by reading the code it
+  points at. A test you add for one gets the expected-failure line, in place
+  of "run it against the broken code first". Push the fix, reply naming the
+  commit, and don't wait for CI. Its script follows the same rule as
+  `ssa-apply`'s.
 
 **Not here:** `run` (this replaces it), `upgrade-packages` (it installs),
 `setup` and `uninstall` (repo adoption is a maintainer's job), `ssa-review`
@@ -116,8 +145,7 @@ for it, and the browser half of `verify-ui`.
    out, and flag it in the PR as a blocker for CI or a person. A change that
    can't land without it is still worth opening.
 7. **Docs before memory, docs synced, clean breaks, delegation, tracer
-   bullets:** as in `run`, with the changes above. Helpers share a small
-   sandbox, so run fewer at once.
+   bullets:** as in `run`, with the changes above.
 8. **Never wait on CI.** No `gh pr checks --watch`, no `gh run watch`, no
    sleeping and checking again. Push, report, stop.
 
