@@ -7,6 +7,16 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.3.0 — 2026-12-14
+
+### Added
+- **`upgrade-packages` skill.** Brings a pnpm monorepo up to the latest
+  Node, pnpm and dependencies, one commit per step on a branch, and keeps
+  any version the repo's agent docs hold back until its lift condition is
+  met. It ends by running the repo's gates, plus E2E tests where they exist.
+  `run` routes dependency upgrades in a pnpm monorepo to it.
+  ([#87](https://github.com/chukaofili/agent-plugins/pull/87))
+
 ## 3.2.0 — 2026-12-07
 
 ### Changed
