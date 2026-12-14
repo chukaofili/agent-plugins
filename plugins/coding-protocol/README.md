@@ -30,6 +30,7 @@ It is deliberately opinionated. If you disagree with a rule, fork it.
 |---|---|---|
 | [`AGENTS.md`](AGENTS.md) | Every session | Ten guardrails plus your project gates |
 | [`skills/run`](skills/run) | When code changes, or on `/coding-protocol:run` | The ten working rules, and a table that matches the task to the skills below |
+| [`skills/factory-run`](skills/factory-run) | In place of `run`, for an agent in a sandbox that can't install, build or test | The same front door for an agent that implements while CI on the PR verifies: tests written but not run, no local gate, CI failures fixed from their logs |
 | [`skills/`](skills) | When relevant | `coding-process`, `tdd`, `codebase-design`, `improve-codebase-architecture`, `code-review`, `ssa-review`, `ssa-reply`, `to-spec`, `to-tickets`, `domain-docs`, `docs-before-memory`, `upgrade-packages`, `unattended-run`, `stacked-prs`, `ssa-apply`, `merge-gate`, `delegate`, `usage-limits`, `handoff`, `summarise`, `testing`, `verify-ui`, `sync-docs`, `setup`, `uninstall` |
 
 The guardrails are the rules that have to hold when nobody typed a command:
