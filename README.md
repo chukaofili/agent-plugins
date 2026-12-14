@@ -8,6 +8,7 @@ plugin marketplace.
 | Plugin | What it does |
 |---|---|
 | [`coding-protocol`](plugins/coding-protocol) | An opinionated way of working for coding agents: propose before building, atomic stacked PRs under 500 lines, a real test bar, browser-verified UI, docs before memory. |
+| [`upgrade-packages`](plugins/upgrade-packages) | A routine for upgrading a pnpm monorepo to the latest Node, pnpm and dependencies, respecting held versions, then proving nothing regressed. |
 
 ## Claude Code
 
