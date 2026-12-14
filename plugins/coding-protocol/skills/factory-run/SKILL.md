@@ -37,7 +37,7 @@ Say which row you matched, in a sentence, before you start.
 | Designing or reshaping a module's interface | `codebase-design`, plus the row for the task |
 | Breaking a spec or plan into tickets | `to-tickets`, `coding-process` |
 | A decision that's hard to reverse, or naming a new domain concept | `domain-docs`, plus the row for the task |
-| Choosing or adding a dependency or API | `docs-before-memory`, and see rule 6 |
+| Choosing or adding a dependency or API | `docs-before-memory`, and see rule 7 |
 | Anything a user sees | The row for the task, plus `verify-ui` |
 | Opening a PR | `code-review`, `stacked-prs`, `ssa-apply`, `sync-docs` |
 | Every task | `unattended-run`, `delegate`, `usage-limits`, `handoff` |
@@ -135,18 +135,24 @@ for it, and the browser half of `verify-ui`.
    `run`'s check cadence and `unattended-run`'s full gates at checkpoints. What
    you can still do is read: re-read the diff, check every import and name
    you used exists, and trace each test against the code.
-4. **Tests ship with the behaviour they cover,** in the same slice, to the
+4. **Check CI will actually run them.** Before you rely on CI, read the
+   workflows in `.github/workflows/`: their triggers, path and branch
+   filters, and job conditions. A job that is manual-only, scheduled, or
+   skipped for this PR's paths or base branch doesn't verify it. Name every
+   test type or gate this PR won't get in CI. That gap is flagged, never
+   covered by "CI verifies".
+5. **Tests ship with the behaviour they cover,** in the same slice, to the
    test bar. Not running them is the normal state here, not a blocker: never
    report blocked, or hold the PR back, because tests can't run.
-5. **Open the PR as soon as the work is implemented,** reviewed and its docs
+6. **Open the PR as soon as the work is implemented,** reviewed and its docs
    synced. There is no local gate to wait for.
-6. **What only a run can produce, you don't hand-write.** A lockfile after a
+7. **What only a run can produce, you don't hand-write.** A lockfile after a
    dependency change, codegen, a generated migration, new snapshots. Leave it
    out, and flag it in the PR as a blocker for CI or a person. A change that
    can't land without it is still worth opening.
-7. **Docs before memory, docs synced, clean breaks, delegation, tracer
+8. **Docs before memory, docs synced, clean breaks, delegation, tracer
    bullets:** as in `run`, with the changes above.
-8. **Never wait on CI.** No `gh pr checks --watch`, no `gh run watch`, no
+9. **Never wait on CI.** No `gh pr checks --watch`, no `gh run watch`, no
    sleeping and checking again. Push, report, stop.
 
 ## The Testing section
@@ -164,6 +170,8 @@ the project. CI on this PR runs them.
 - UI not driven in a browser; no screenshots. E2E: `invite-flow.spec.ts`.
 - Not regenerated: `pnpm-lock.yaml` after adding `zod`. CI or a person
   needs to run the install.
+- CI coverage: `ci.yml` runs unit and integration tests on this PR; E2E
+  runs only on `main`, so `invite-flow.spec.ts` is not verified here.
 - Code review ran: 2 standards findings fixed, 0 spec. Docs checked, no drift.
 - Delegated: nothing; the change was one slice.
 ```
@@ -181,9 +189,12 @@ When asked to fix a PR whose CI failed:
    A failure in code you wrote: fix the code. A test that is wrong: fix the
    test and say why in the commit. Never skip, delete or loosen a test to go
    green. A failure the diff didn't cause (runner outage, rate limit, a
-   flake): don't change code for it; re-run the failed jobs once with
-   `gh run rerun <run-id> --failed` and say so. Can't tell from the logs?
-   Report what you found instead of guessing a fix.
+   flake): don't change code for it. Re-run it only if nobody has yet:
+   `gh run view <run-id> --json attempt` is the record, and it outlasts
+   this session. On attempt 1, `gh run rerun <run-id> --failed` and say
+   so. On any later attempt the retry is spent, by you or an earlier run:
+   report the failure and don't re-run. Can't tell from the logs? Report
+   what you found instead of guessing a fix.
 4. **Fix, push, stop.** Commit the fix, `git pull --rebase`, push. Don't
    wait for the new run. Your push removes any `merge-auto`, which is the
    gate working (see `merge-gate`).
@@ -204,6 +215,7 @@ Steps 3 to 6 repeat for each stage of a stack.
 
 Report as `unattended-run` says. Tests that were written but not run are the
 expected state here, so they alone don't make the status line 🟡: 🟢 still
-means the reviewer has nothing to do but review, and CI has its run. Use 🟡
+means the reviewer has nothing to do but review, and CI runs every test the
+PR added. Use 🟡
 or 🔴 for the usual reasons: an assumption to confirm, something left out
-under rule 6, a blocker flagged.
+under rule 7, a gap in CI coverage under rule 4, a blocker flagged.
