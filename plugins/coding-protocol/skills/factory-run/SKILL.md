@@ -163,7 +163,7 @@ Say plainly what ran and what didn't. For example:
 ## Testing
 
 Tests written, not run locally: this sandbox can't install, build or run
-the project. CI on this PR runs them.
+the project.
 
 - Slice 1, `rejects an expired invite`: without the change, the status
   assertion should fail (expected, not observed).
