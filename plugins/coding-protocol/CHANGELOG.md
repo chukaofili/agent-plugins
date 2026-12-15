@@ -7,6 +7,33 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.6.0 — 2026-12-15
+
+### Upgrading from 3.5
+- **Create the `ssa-review` label.** Run `setup` again: it adds the labels
+  a repo lacks and leaves the others as they are. A gate workflow on `@v3`
+  accepts the label once `v3` moves to this release; one pinned to an older
+  exact release fails `label-check` on an `ssa-review` PR until its pin is
+  raised.
+
+### Added
+- **`ssa-review`, a fourth review-intent label.** It asks for a full review
+  at Ask depth (helper reviews, checks run, findings can block) with no
+  question and no risk signal. The ask list still forces `ssa-ask`:
+  `label-check` fails an `ssa-review` PR that touches it, and the reviewer
+  asks for a relabel instead of reviewing. On approval the merge label is
+  picked as for an Ask, which with nothing on the ask list is nearly always
+  `merge-auto`. `setup`, `ssa-apply`, `ssa-review`, `merge-gate`,
+  `uninstall` and their scripts know the label.
+
+### Changed
+- **The question on an `ssa-ask` is optional.** An Ask with no `## Ask`
+  section gets the same full review and can be approved; the reviewer no
+  longer comments asking for a question. `ssa_apply.py` no longer refuses
+  to label an Ask without one.
+- **`setup` creates only the labels a repo is missing.** It used `--force`,
+  which reset the colour and description of labels a repo had changed.
+
 ## 3.5.0 — 2026-12-15
 
 ### Changed
