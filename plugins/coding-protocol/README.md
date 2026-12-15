@@ -10,7 +10,7 @@ It is deliberately opinionated. If you disagree with a rule, fork it.
 
 - **Propose before building.** Approaches and trade-offs first, code only after approval.
 - **Small, atomic PRs.** Aim for ~300 changed lines, with 500 as the ceiling. Bigger work ships as a stack of PRs, all open for review unless you ask for one stage at a time.
-- **A review intent on every PR.** One of three labels says whether the PR wants a rubber stamp, non-blocking feedback, or a gate — and the reviewer acts on it rather than guessing.
+- **A review intent on every PR.** One of four labels says whether the PR wants a rubber stamp, non-blocking feedback, a gate for a risky change or an open question, or a full review with no risk flag — and the reviewer acts on it rather than guessing.
 - **Approval is not permission to merge.** The reviewer clears a PR for auto-merge, or holds it for a person, with a second label. Two status checks enforce it.
 - **Test-first, in tracer bullets.** Every change to behaviour is built red, then green, in thin vertical slices that each run through every layer. A bug fix starts with a test that reproduces it.
 - **Specs and tickets from the conversation.** A spec that passes the protocol's own "handed a spec" check, and tracer-bullet tickets with blocking edges, published to the tracker `setup` configured (GitHub, GitLab or `docs/plans/`) once you approve them.
@@ -76,7 +76,7 @@ Ask your agent to run the `setup` skill (`/coding-protocol:setup` in Claude
 Code). It opens a PR that adds:
 
 - the core in `AGENTS.md`, with your Project gates
-- the five labels: `ssa-ship`, `ssa-show`, `ssa-ask`, `merge-auto`, `merge-human`
+- the six labels: `ssa-ship`, `ssa-show`, `ssa-ask`, `ssa-review`, `merge-auto`, `merge-human`
 - `.github/coding-protocol.json`: who may clear a PR to merge, and your ask-list paths
 - `.github/workflows/merge-gate.yml`: the `label-check` and `merge-gate` checks
 - `.github/workflows/merge-gate-review.yml` and `merge-gate-rerun.yml`: re-run those checks when a review is submitted or dismissed

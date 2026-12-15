@@ -110,9 +110,10 @@ lightly tidied. Don't merge or rerank them. End with one line: the number of
 findings on each axis and the worst one on each. Don't pick a single winner
 across the axes; that is the reranking the separation prevents.
 
-**About to open an `ssa-show` or `ssa-ask` PR?** Check its description has
-the `## Show` note or `## Ask` question (see `ssa-apply`), and add a
-finding if it doesn't.
+**About to open an `ssa-show` PR?** Check its description has the
+`## Show` note (see `ssa-apply`), and add a finding if it doesn't. An
+`ssa-ask` question is optional; an `ssa-ship` or `ssa-review` carries
+neither section.
 
 Reviewing someone else's PR, including its Show note or Ask question, is
 `ssa-review`. It reuses the Standards helper above.
