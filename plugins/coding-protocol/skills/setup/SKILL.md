@@ -154,8 +154,10 @@ Don't add `--force`: it overwrites the colour and description of a label
 that exists. Use it only to reset a label someone asked you to reset.
 
 `ssa-review` needs the gate at 3.6.0 or later. A workflow on `@v3` gets it
-by itself; one pinned to an older exact release fails `label-check` on an
-`ssa-review` PR. Say so in the PR if step 6 finds such a pin.
+by itself. One still on `@v2`, or pinned to an exact release before 3.6.0,
+fails `label-check` on every `ssa-review` PR. If step 6 finds such a pin in
+`merge-gate.yml` or `merge-gate-rerun.yml`, say in the PR that both pins
+must move to `@v3` (or 3.6.0 or later) before anyone uses `ssa-review`.
 
 Don't wrap these in `|| true`. The error worth seeing is the permission one:
 creating a label needs write access. Without it, list the missing ones in

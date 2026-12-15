@@ -31,7 +31,8 @@ import sys
 BLOCKING = "**Blocking:**"
 COMMENT_WORDS = 80
 LABELS = {"ssa-ship": "ship", "ssa-show": "show", "ssa-ask": "ask", "ssa-review": "review"}
-NO_SECTION = {"ship", "review"}  # labels whose PR body carries no ## Show or ## Ask
+NO_SECTION = {"ship"}  # a Ship's body carries no section the review answers
+HEADING = {"show": "## Show", "ask": "## Ask", "review": "## Ask"}  # a Review needs no question, but may carry one
 REQUIRED_SECTION = {"show"}  # an Ask's question is optional: an Ask without one still gets a full review
 BLOCKS = {"ask", "review"}  # labels reviewed at Ask depth, where a finding can block
 NEEDS_LABEL = "<!-- ssa-review:needs-label -->"
@@ -172,11 +173,11 @@ def visible_lines(body):
 
 def section_lines(label, body):
     """The lines under the label's exact ## heading, as (raw, shown) pairs,
-    up to the next # or ## heading GitHub shows. None for a Ship, a Review or
-    a missing heading."""
+    up to the next # or ## heading GitHub shows. None for a Ship or a
+    missing heading."""
     if label in NO_SECTION:
         return None
-    heading, lines = f"## {label.capitalize()}", None
+    heading, lines = HEADING[label], None
     for raw, text, code in visible_lines(body):
         if lines is None:
             if text is not None and not code and text.rstrip() == heading:
@@ -190,7 +191,7 @@ def section_lines(label, body):
 
 def section(label, body):
     """The note as GitHub shows it, template placeholders (HTML comments
-    outside code fences) removed. None for a Ship, a Review, a missing heading or no
+    outside code fences) removed. None for a Ship, a missing heading or no
     text: this decides whether there's a note at all."""
     lines = section_lines(label, body)
     text = "\n".join(t for _, t in lines or [] if t is not None).strip()
@@ -251,10 +252,10 @@ def problems(d, review):
     if label == "ship" and body != expected:
         found.append("a Ship review's body is the first line alone; findings go in inline comments")
     if label not in NO_SECTION and review.get("section_fingerprint") != fingerprint(label, d["body"]):
-        found.append(f"the ## {label.capitalize()} section changed since start, or review.json has no "
+        found.append(f"the {HEADING[label]} section changed since start, or review.json has no "
                      "section_fingerprint: re-read it and run start again")
     if label in REQUIRED_SECTION and section_present(label, d["body"]) is False and event == "APPROVE":
-        found.append(f"the ## {label.capitalize()} section is missing or empty: comment instead of approving")
+        found.append(f"the {HEADING[label]} section is missing or empty: comment instead of approving")
     blocking = [c for c in comments if (c.get("body") or "").startswith(BLOCKING)]
     for c in comments:
         text = c.get("body") or ""

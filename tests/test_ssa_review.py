@@ -101,7 +101,7 @@ class Start(Base):
         self.use(FakeGh(labels=("ssa-review",), body="Adds retries."))
         out = ssa.start("o/r", 7)
         self.assertEqual((out["label"], out["first_line"]), ("review", FIRST["review"]))
-        self.assertEqual((out["section_present"], out["section_fingerprint"]), (None, None))
+        self.assertEqual((out["section_present"], out["section_fingerprint"]), (False, None))  # no question, none needed
 
     def asked(self):
         """start on a PR without exactly one label: it refuses, after asking."""
@@ -290,6 +290,16 @@ class Submit(Base):
         fake = self.use(FakeGh(**review))
         ssa.submit("o/r", 7, self.review("APPROVE", FIRST["review"] + "\n\nLooks right.",
                                          [{"path": "a", "line": 1, "body": "Rename this."}]))
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_a_question_on_a_review_is_tied_to_the_answer_too(self):
+        # No question is needed, but one the author added and then edited must not get a stale answer.
+        fake = self.use(FakeGh(labels=("ssa-review",), body="## Ask\nIs it safe under load?"))
+        read = ssa.fingerprint("review", "## Ask\nIs this the right seam?")  # the question the reviewer answered
+        self.assertIsNotNone(read)
+        self.refused(fake, self.review("APPROVE", FIRST["review"], section=read))
+        self.refused(fake, self.review("APPROVE", FIRST["review"], section=None))
+        ssa.submit("o/r", 7, self.review("APPROVE", FIRST["review"]))
         self.assertEqual(len(fake.writes), 1)
 
 

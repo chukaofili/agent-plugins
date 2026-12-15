@@ -12,9 +12,10 @@ that major. The version appears in
 ### Upgrading from 3.5
 - **Create the `ssa-review` label.** Run `setup` again: it adds the labels
   a repo lacks and leaves the others as they are. A gate workflow on `@v3`
-  accepts the label once `v3` moves to this release; one pinned to an older
-  exact release fails `label-check` on an `ssa-review` PR until its pin is
-  raised.
+  accepts the label once `v3` moves to this release. One still on `@v2`,
+  or pinned to an exact release before 3.6.0, fails `label-check` on every
+  `ssa-review` PR: move the pins in both `merge-gate.yml` and
+  `merge-gate-rerun.yml` before using the label.
 
 ### Added
 - **`ssa-review`, a fourth review-intent label.** It asks for a full review

@@ -131,9 +131,10 @@ rules and verdicts. Two things differ:
   way it missed, don't review it as a Review. Comment that it needs
   `ssa-ask`, and why, then stop, as for a Ship on the ask list. Review it
   once it's relabelled.
-- **There's no question to answer.** The PR carries no `## Show` or
+- **There's no question to answer.** The PR needs no `## Show` or
   `## Ask` section, and nothing is missing without one. If the author
-  asked something anyway, answer it as you would on an Ask.
+  added an `## Ask` question anyway, answer it as you would on an Ask; the
+  script ties your answer to it, as it does on an Ask.
 
 ## Blocking
 
@@ -309,9 +310,10 @@ still both post), then refuses as any other step does: exit 1, with
 `review.json` holds `head` and `section_fingerprint` (both from `start`),
 `event` (`APPROVE`, `COMMENT` or `REQUEST_CHANGES`), `body`, and `comments`
 as `{"path", "line", "body"}`. `start` gives you the exact first line the
-body needs. On a Ship or Review, `section_present` and
-`section_fingerprint` are `null`: there is no section. The fingerprint ties
-your review to the Show note or Ask question you read: if the author edits it at all, hidden text included,
+body needs. On a Ship, `section_present` and `section_fingerprint` are
+`null`. On a Review they cover an `## Ask` question if the author added
+one; `section_present` is `false` when there's none, which is normal. The
+fingerprint ties your review to the Show note or Ask question you read: if the author edits it at all, hidden text included,
 `submit` refuses, and you start again. A section with only a heading or template placeholder counts as
 missing; `submit` refuses an approval only for a missing Show note. The 80 words of an inline comment include its `nit:` or
 `suggestion:`. A refused step exits 1
