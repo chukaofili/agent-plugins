@@ -106,19 +106,22 @@ changes nothing, so it never undoes a `v<major>` you pointed back.
 **The image builds in its own run,** which the release starts. Check it:
 `gh run list --workflow coding-protocol-image.yml --limit 3`. If it failed,
 re-run that run, not the release. Only the newest release is tagged
-`:latest`; an older one is built with `-f latest=false`. To build one by
-hand: `gh workflow run coding-protocol-image.yml --ref v<version> -f
-latest=<true only for the newest release>`.
+`:latest`; the image workflow checks that when it pushes. To build one by
+hand, run it from `main` and name the tag:
+`gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>`.
 
 **Undoing a release** is by hand, because nothing here deletes anything:
 
 - `v<major>`: point it back at the previous release's commit with the
   force-push in "By hand" below. That stops repos picking it up.
 - The GitHub release: `gh release edit v<version> --prerelease
-  --latest=false`, or delete it. Don't delete or move the version tag:
-  someone may pin it. Fix forward with the next patch.
+  --latest=false`. Don't delete it: a missing release tells the workflow
+  the release is unfinished, and a rerun would move `v<major>` forward
+  again. Don't delete or move the version tag either: someone may pin it.
+  Fix forward with the next patch.
 - The image: leave it, or delete that version in the package settings on
-  GitHub.
+  GitHub. `:latest` follows the newest version tag, so it moves back only
+  when a newer patch is built.
 
 Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
 commit the workflow skipped, such as one merged before the workflow existed,

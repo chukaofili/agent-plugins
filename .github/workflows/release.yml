@@ -91,15 +91,16 @@ jobs:
 
       - name: Build the image
         # A tag pushed with the workflow token starts no workflows, so the
-        # image build is started here, while the release is unfinished. Only
-        # the newest release becomes :latest. The build runs on its own: if
-        # it fails, re-run that image run (see the release skill).
+        # image build is started here, while the release is unfinished. It
+        # runs the image workflow from main and names the tag to build, so a
+        # backfill of an older tag uses today's workflow. That workflow
+        # decides :latest itself. If the build fails, re-run that image run
+        # (see the release skill).
         if: steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
-          LATEST: ${{ steps.plan.outputs.move_major }}
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run coding-protocol-image.yml --ref "$TAG" -f "latest=$LATEST"
+        run: gh workflow run coding-protocol-image.yml --ref main -f "ref=$TAG"
 
       - name: Move the major tag
         # Repos run the gate at @v<major>; moving it ships this release to

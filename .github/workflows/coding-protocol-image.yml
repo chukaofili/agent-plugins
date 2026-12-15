@@ -3,18 +3,12 @@ name: coding-protocol-image
 on:
   workflow_dispatch:
     inputs:
-      latest:
-        description: 'Also tag the image :latest. The release workflow passes false for a release older than the newest one.'
-        type: boolean
-        default: true
+      ref:
+        description: 'Release tag to build, e.g. v3.6.0. Run this workflow from main and name the tag here, so a tag older than this input still builds.'
+        required: false
+        default: ''
   push:
     tags: ["v*"]
-
-# One build at a time, in the order started, so a slow build can't land
-# :latest after a newer one.
-concurrency:
-  group: coding-protocol-image
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -24,10 +18,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # The source being built, which may be older than this workflow.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
 
       - id: version
-        run: echo "version=$(jq -r .version plugins/coding-protocol/.claude-plugin/plugin.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version plugins/coding-protocol/.claude-plugin/plugin.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # :latest only for the newest release, decided when the image is
+          # pushed rather than when the build was asked for, so a backfill or
+          # a rerun of an old build can't move it backwards.
+          git fetch --tags --force origin
+          newest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [ "v$version" = "$newest" ]; then
+            echo "latest=ghcr.io/${{ github.repository_owner }}/coding-protocol:latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=" >> "$GITHUB_OUTPUT"
+            echo "v$version is not the newest release ($newest); not tagging :latest." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: docker/setup-buildx-action@v4
 
@@ -45,10 +57,9 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
-          # A tag push has no inputs and keeps :latest, as before.
           tags: |
             ghcr.io/${{ github.repository_owner }}/coding-protocol:${{ steps.version.outputs.version }}
-            ${{ (github.event_name != 'workflow_dispatch' || inputs.latest) && format('ghcr.io/{0}/coding-protocol:latest', github.repository_owner) || '' }}
+            ${{ steps.version.outputs.latest }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
