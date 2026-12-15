@@ -100,9 +100,16 @@ gh run list --workflow coding-protocol-image.yml --limit 100 \
 
 The image lookup matches the whole title, so `v3.6.1` never picks up
 `v3.6.10`. It searches the last 100 runs; raise `--limit` if the release is
-older. Runs from before titles carried the version show only the workflow
-name: read what that run checked out from its log with
-`gh run view <id> --log | grep -m1 'git checkout --progress'`.
+older. Runs from before titles carried the version have no reliable title
+(some show the workflow name, some the merge commit, and a `v<major>` push
+shares its release's title), so don't go by title: check each candidate's
+log for the exact tag it built.
+
+```bash
+gh run view <id> --log | grep -E 'git checkout --progress --force refs/tags/v<version>$'
+```
+
+No output means that run built something else, such as `refs/tags/v<major>`.
 
 - **A release run failed:** re-run it (`gh run rerun <id>`). It skips what
   is already done (the tag, a published release). While the release isn't
