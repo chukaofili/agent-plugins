@@ -114,7 +114,14 @@ hand, run it from `main` and name the tag:
 **Undoing a release** is by hand, because nothing here deletes anything:
 
 - `v<major>`: point it back at the previous release's commit with the
-  force-push in "By hand" below. That stops repos picking it up.
+  force-push in "By hand" below. That stops repos picking it up. A commit
+  from 3.6.0 or earlier carries an image workflow that builds on any `v*`
+  push and writes `:latest` itself, so the push can start an image run.
+  Cancel it before it pushes (`gh run list --workflow
+  coding-protocol-image.yml --limit 3`, then `gh run cancel <id>`). If it
+  already finished, put `:latest` back by building the newest release from
+  `main`: `gh workflow run coding-protocol-image.yml --ref main -f
+  ref=<newest v<version>>`.
 - The GitHub release: `gh release edit v<version> --prerelease
   --latest=false`. Don't delete it: a missing release tells the workflow
   the release is unfinished, and a rerun would move `v<major>` forward
