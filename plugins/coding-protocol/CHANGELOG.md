@@ -20,12 +20,10 @@ that major. The version appears in
   longer stall waiting for a person.
 
 ### Fixed
-- **A PR held for a missing label no longer stalls after the label is
-  added.** `ssa-reply` treated a comment asking for the first review as a
-  re-review request and declined, and an author bot that can't re-request
-  review was stuck. Now a reviewer that asked for a label, hasn't reviewed
-  yet and sees exactly one `ssa-*` label reviews the PR when asked in a
-  comment. The "not reviewing yet" comment says a comment is enough.
+- **The "not reviewing yet" comment says how to ask again.** It told the
+  author to "ask for a review again" without saying how. It now says to
+  comment mentioning the reviewer with `review`, which `ssa-reply` treats
+  as a review request, so no re-request is needed.
 
 ## 3.4.0 — 2026-12-15
 
