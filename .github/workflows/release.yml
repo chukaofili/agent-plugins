@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: 'Commit on main to release (defaults to main HEAD). Its plugin.json version must not be tagged yet.'
+        description: 'Commit on main to release (defaults to main HEAD). Also finishes a release an earlier run left unfinished.'
         required: false
         default: ''
 
@@ -35,60 +35,107 @@ jobs:
       contents: write   # push the tags, create the release
       actions: write    # start the image build
     steps:
+      # The workflow's own commit on main, so the release script is there even
+      # when the commit being released is older than it.
       - uses: actions/checkout@v7
         with:
-          # The commit validate checked, not the moving main ref.
-          ref: ${{ inputs.sha || github.event.workflow_run.head_sha || 'main' }}
           fetch-depth: 0
 
-      - name: Require the commit to be on main
+      - name: Require the target to be on main
+        id: target
+        env:
+          TARGET: ${{ inputs.sha || github.event.workflow_run.head_sha || 'HEAD' }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "::error::$(git rev-parse HEAD) is not on main; refusing to release it."
+          sha=$(git rev-parse --verify "${TARGET}^{commit}")
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha is not on main; refusing to release it."
             exit 1
           fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Resolve the tags
         id: plan
-        run: scripts/release_plan.sh >> "$GITHUB_OUTPUT"
+        run: scripts/release_plan.sh "${{ steps.target.outputs.sha }}" >> "$GITHUB_OUTPUT"
 
-      - name: Tag, move the major tag, publish
+      # Each step below checks what an earlier, interrupted run already did,
+      # so a rerun finishes the release. The version tag never moves; the
+      # GitHub release is created last, so its absence means "unfinished".
+      - name: Check for the release
+        id: release
         if: steps.plan.outputs.tag != ''
         env:
           TAG: ${{ steps.plan.outputs.tag }}
-          MAJOR: ${{ steps.plan.outputs.major }}
-          LAST: ${{ steps.plan.outputs.last }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git tag "$TAG"
+          if out=$(gh release view "$TAG" --json tagName 2>&1); then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'release not found' <<<"$out"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::could not check for release $TAG: $out"
+            exit 1
+          fi
+
+      - name: Tag the version
+        if: steps.plan.outputs.tag != '' && steps.plan.outputs.tagged == 'false'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.target }}
+        run: |
+          set -euo pipefail
+          git tag "$TAG" "$SHA"
           git push origin "refs/tags/$TAG"
-          # Repos run the gate at @v<major>; moving it ships this release to
-          # them. The one force-push the repo allows. A new major creates it.
-          git tag -f "$MAJOR"
-          git push -f origin "refs/tags/$MAJOR"
-          notes=(--generate-notes)
-          if [ -n "$LAST" ]; then notes+=(--notes-start-tag "$LAST"); fi
-          gh release create "$TAG" --title "$TAG" "${notes[@]}" --latest --verify-tag
 
       - name: Build the image
         # A tag pushed with the workflow token starts no workflows, so the
-        # image build is started here, once, on the new version tag.
-        if: steps.plan.outputs.tag != ''
+        # image build is started here. Rebuilding a version is harmless, so a
+        # rerun starts it again until the release exists.
+        if: steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run coding-protocol-image.yml --ref "$TAG"
 
+      - name: Move the major tag
+        # Repos run the gate at @v<major>; moving it ships this release to
+        # them. The one force-push the repo allows. Skipped when a later
+        # release exists, so a resume never moves it backwards.
+        if: steps.plan.outputs.tag != '' && steps.plan.outputs.move_major == 'true'
+        env:
+          MAJOR: ${{ steps.plan.outputs.major }}
+          SHA: ${{ steps.plan.outputs.target }}
+        run: |
+          set -euo pipefail
+          git tag -f "$MAJOR" "$SHA"
+          git push -f origin "refs/tags/$MAJOR"
+
+      - name: Publish the release
+        if: steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          LAST: ${{ steps.plan.outputs.last }}
+          LATEST: ${{ steps.plan.outputs.move_major }}  # an older release resumed later isn't the latest
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes=(--generate-notes)
+          if [ -n "$LAST" ]; then notes+=(--notes-start-tag "$LAST"); fi
+          gh release create "$TAG" --title "$TAG" "${notes[@]}" "--latest=$LATEST" --verify-tag
+
       - name: Summary
         env:
           TAG: ${{ steps.plan.outputs.tag }}
+          EXISTED: ${{ steps.release.outputs.exists }}
           MAJOR: ${{ steps.plan.outputs.major }}
+          SHA: ${{ steps.plan.outputs.target }}
         run: |
-          if [ -n "$TAG" ]; then
-            echo "Released $TAG and moved $MAJOR to $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$TAG" ]; then
+            echo "No release: this commit's version is already released from another commit." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$EXISTED" = true ]; then
+            echo "$TAG was already released; checked that $MAJOR is in place." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No release: this commit's version is already tagged." >> "$GITHUB_STEP_SUMMARY"
+            echo "Released $TAG from ${SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
           fi

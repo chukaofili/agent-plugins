@@ -96,9 +96,25 @@ asks for it; the release then happens when that PR merges.
 A merge that doesn't change the version tags nothing, so only a release
 PR releases. A version lower than the last release fails the run.
 
+**A run that fails partway is finished by running it again** on the same
+commit (re-run the job, or `gh workflow run release.yml -f sha=<commit>`).
+The version tag never moves. A rerun keeps it, builds the image and
+publishes the release if the release isn't there yet, and moves
+`v<major>` unless a later release exists.
+
+**Undoing a release** is by hand, because nothing here deletes anything:
+
+- `v<major>`: point it back at the previous release's commit with the
+  force-push in "By hand" below. That stops repos picking it up.
+- The GitHub release: `gh release edit v<version> --prerelease
+  --latest=false`, or delete it. Don't delete or move the version tag:
+  someone may pin it. Fix forward with the next patch.
+- The image: leave it, or delete that version in the package settings on
+  GitHub.
+
 Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
 commit the workflow skipped, such as one merged before the workflow existed,
-run it by hand on that commit (the full SHA; checkout needs it):
+run it by hand on that commit:
 
 ```bash
 gh workflow run release.yml -f sha=<merge commit on main>
