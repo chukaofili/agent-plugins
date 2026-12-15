@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when adopting coding-protocol in a repo, upgrading a repo from an older version, or when something it installs is missing or broken, such as no AGENTS.md core, missing ssa-* or merge-* labels, no .github/coding-protocol.json, no merge-gate workflow, no docs/agents/issue-tracker.md, or the label-check and merge-gate checks never reporting. Installs the always-on core and Project gates, the five labels, the gate config, the workflow and the tracker file, then reports the repository settings it cannot change. Safe to run again.
+description: Use when adopting coding-protocol in a repo, upgrading a repo from an older version, or when something it installs is missing or broken, such as no AGENTS.md core, missing ssa-* or merge-* labels, no .github/coding-protocol.json, no merge-gate workflow, no docs/agents/issue-tracker.md, or the label-check and merge-gate checks never reporting. Installs the always-on core and Project gates, the six labels, the gate config, the workflow and the tracker file, then reports the repository settings it cannot change. Safe to run again.
 ---
 
 # Setup
@@ -130,24 +130,36 @@ Then make sure the agent in use reads it:
 
 ## 4. Labels
 
-`--force` updates a label that already exists, so this is safe to re-run:
+Six labels: four review intents and two merge labels. Create only the ones
+step 1's `gh label list` didn't show, and leave the rest alone: a repo may
+have recoloured or reworded its own. An upgrade from 2.x or 3.5 and earlier
+usually lacks just `ssa-review`, so that one line is the whole step.
 
 ```bash
-gh label create ssa-ship --force --color 0E8A16 \
+gh label create ssa-ship --color 0E8A16 \
   --description "Nobody needs to review. Scan the diff, then approve."
-gh label create ssa-show --force --color 1D76DB \
+gh label create ssa-show --color 1D76DB \
   --description "Feedback welcome, not blocking. Approve or comment."
-gh label create ssa-ask --force --color D93F0B \
+gh label create ssa-ask --color D93F0B \
   --description "Blocking review. Address every finding before merge."
-gh label create merge-auto --force --color 0E8A16 \
+gh label create ssa-review --color 5319E7 \
+  --description "Full review, no question. Address every finding before merge."
+gh label create merge-auto --color 0E8A16 \
   --description "Reviewer: automation may merge once approved and green."
-gh label create merge-human --force --color B60205 \
+gh label create merge-human --color B60205 \
   --description "Reviewer: a person lands this. Only a person removes it."
 ```
 
+Don't add `--force`: it overwrites the colour and description of a label
+that exists. Use it only to reset a label someone asked you to reset.
+
+`ssa-review` needs the gate at 3.6.0 or later. A workflow on `@v3` gets it
+by itself; one pinned to an older exact release fails `label-check` on an
+`ssa-review` PR. Say so in the PR if step 6 finds such a pin.
+
 Don't wrap these in `|| true`. The error worth seeing is the permission one:
-creating a label needs write access. Without it, list the five in the PR and
-ask a maintainer to create them.
+creating a label needs write access. Without it, list the missing ones in
+the PR and ask a maintainer to create them.
 
 ## 5. The gate config
 

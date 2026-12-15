@@ -102,8 +102,9 @@ that part was always the project's.
 
 ## 5. Labels stay, unless you're told otherwise
 
-Leave `ssa-ship`, `ssa-show`, `ssa-ask`, `merge-auto` and `merge-human`
-alone. Deleting a label strips it from every pull request that ever carried
+Leave `ssa-ship`, `ssa-show`, `ssa-ask`, `ssa-review`, `merge-auto` and
+`merge-human` alone (an install from before 3.6 has no `ssa-review`).
+Report which of the six the repo has. Deleting a label strips it from every pull request that ever carried
 it, open and closed, and that history doesn't come back.
 
 Delete one only when a maintainer names it, in so many words:
