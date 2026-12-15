@@ -99,8 +99,8 @@ def label_request(labels):
         why = f"this PR has more than one SSA label ({named}). Keep the one that says"
     else:
         why = "this PR has no SSA label. Add one of `ssa-ship`, `ssa-show` or `ssa-ask` to say"
-    return (f"Not reviewing yet: {why} how closely it needs reviewing, then ask for a review again. "
-            "The `ssa-apply` skill says which one fits.\n\n" + NEEDS_LABEL)
+    return (f"Not reviewing yet: {why} how closely it needs reviewing. The `ssa-apply` skill says which one fits. "
+            "Then mention me in a comment here to ask for the review; no re-request is needed.\n\n" + NEEDS_LABEL)
 
 
 def asked_before(repo, pr, me):

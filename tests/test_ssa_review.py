@@ -110,6 +110,9 @@ class Start(Base):
         self.assertEqual((method, path), ("POST", "/repos/o/r/issues/7/comments"))
         self.assertIn("Not reviewing yet", payload["body"])
         self.assertIn("`ssa-ship`, `ssa-show` or `ssa-ask`", payload["body"])
+        # The author may be a bot that can't re-request review: a comment must be enough.
+        self.assertIn("mention me in a comment", payload["body"])
+        self.assertIn("no re-request is needed", payload["body"])
         self.assertIn(ssa.NEEDS_LABEL, payload["body"])
 
     def test_with_two_labels_the_comment_names_them(self):

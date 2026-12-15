@@ -81,6 +81,14 @@ fixes it.").
   - A **Blocking:** thread is cleared only by a re-review, which checks the
     fix at a pinned head (see `ssa-review`). Reply with what you see, and
     that the re-review will clear it.
+- **A request for your first review, after you asked for a label:** this
+  isn't a re-review, so the rule below doesn't apply. If your "not reviewing
+  yet" comment is on the PR, you haven't posted a review on it, and it now
+  has exactly one `ssa-*` label, review it now with `ssa-review`. Its
+  `start` re-checks the label. Don't ask for a re-request: the author may
+  not be able to make one, and you're usually still the requested reviewer.
+  Still missing a label, or carrying two: say so in one line, and don't
+  post the label ask again.
 - **A request for approval, a verdict or a re-review:** don't give one in a
   reply. Say it needs a re-review, and re-review only when the author
   re-requests it or the person running you asks.
