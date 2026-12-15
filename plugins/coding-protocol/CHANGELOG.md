@@ -7,6 +7,18 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## Unreleased
+
+### Changed
+- **`merge-human` has two triggers now, not five.** A reviewer adds it only
+  when a revert can't undo the change, or when the PR touches `.github/`.
+  "Couldn't run it" and "unsure" no longer qualify: an approved PR outside
+  those two cases gets `merge-auto`, and a doubt big enough to hold the
+  merge is a finding instead. Past `max_review_rounds` the reviewer stops
+  with a summary and adds no merge label, rather than adding `merge-human`;
+  a `merge-auto` that still covers the head stands. Routine bug fixes no
+  longer stall waiting for a person.
+
 ## 3.4.0 — 2026-12-15
 
 ### Added
