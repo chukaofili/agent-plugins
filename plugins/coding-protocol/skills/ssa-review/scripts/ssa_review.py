@@ -30,12 +30,16 @@ import sys
 
 BLOCKING = "**Blocking:**"
 COMMENT_WORDS = 80
-LABELS = {"ssa-ship": "ship", "ssa-show": "show", "ssa-ask": "ask"}
+LABELS = {"ssa-ship": "ship", "ssa-show": "show", "ssa-ask": "ask", "ssa-review": "review"}
+NO_SECTION = {"ship", "review"}  # labels whose PR body carries no ## Show or ## Ask
+REQUIRED_SECTION = {"show"}  # an Ask's question is optional: an Ask without one still gets a full review
+BLOCKS = {"ask", "review"}  # labels reviewed at Ask depth, where a finding can block
 NEEDS_LABEL = "<!-- ssa-review:needs-label -->"
 FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 SECTION_END = re.compile(r" {0,3}#{1,2}(?:[ \t]|$)")  # a # or ## heading ends a ## section, as GitHub renders it
 EVENTS = {"ship": {"APPROVE", "COMMENT"}, "show": {"APPROVE", "COMMENT"},
-          "ask": {"APPROVE", "COMMENT", "REQUEST_CHANGES"}}
+          "ask": {"APPROVE", "COMMENT", "REQUEST_CHANGES"},
+          "review": {"APPROVE", "COMMENT", "REQUEST_CHANGES"}}
 
 PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
@@ -98,7 +102,7 @@ def label_request(labels):
         named = " and ".join(f"`{n}`" for n in labels)
         why = f"this PR has more than one SSA label ({named}). Keep the one that says"
     else:
-        why = "this PR has no SSA label. Add one of `ssa-ship`, `ssa-show` or `ssa-ask` to say"
+        why = "this PR has no SSA label. Add one of `ssa-ship`, `ssa-show`, `ssa-ask` or `ssa-review` to say"
     return (f"Not reviewing yet: {why} how closely it needs reviewing. The `ssa-apply` skill says which one fits. "
             "Then comment here mentioning me with `review` to ask for it; no re-request is needed.\n\n" + NEEDS_LABEL)
 
@@ -168,9 +172,9 @@ def visible_lines(body):
 
 def section_lines(label, body):
     """The lines under the label's exact ## heading, as (raw, shown) pairs,
-    up to the next # or ## heading GitHub shows. None for a Ship or a
-    missing heading."""
-    if label == "ship":
+    up to the next # or ## heading GitHub shows. None for a Ship, a Review or
+    a missing heading."""
+    if label in NO_SECTION:
         return None
     heading, lines = f"## {label.capitalize()}", None
     for raw, text, code in visible_lines(body):
@@ -186,7 +190,7 @@ def section_lines(label, body):
 
 def section(label, body):
     """The note as GitHub shows it, template placeholders (HTML comments
-    outside code fences) removed. None for a Ship, a missing heading or no
+    outside code fences) removed. None for a Ship, a Review, a missing heading or no
     text: this decides whether there's a note at all."""
     lines = section_lines(label, body)
     text = "\n".join(t for _, t in lines or [] if t is not None).strip()
@@ -203,7 +207,7 @@ def fingerprint(label, body):
 
 
 def section_present(label, body):
-    return None if label == "ship" else section(label, body) is not None
+    return None if label in NO_SECTION else section(label, body) is not None
 
 
 def max_rounds(repo, branch):
@@ -246,10 +250,10 @@ def problems(d, review):
         found.append(f"the body must start with: {expected}")
     if label == "ship" and body != expected:
         found.append("a Ship review's body is the first line alone; findings go in inline comments")
-    if label != "ship" and review.get("section_fingerprint") != fingerprint(label, d["body"]):
+    if label not in NO_SECTION and review.get("section_fingerprint") != fingerprint(label, d["body"]):
         found.append(f"the ## {label.capitalize()} section changed since start, or review.json has no "
                      "section_fingerprint: re-read it and run start again")
-    if section_present(label, d["body"]) is False and event == "APPROVE":
+    if label in REQUIRED_SECTION and section_present(label, d["body"]) is False and event == "APPROVE":
         found.append(f"the ## {label.capitalize()} section is missing or empty: comment instead of approving")
     blocking = [c for c in comments if (c.get("body") or "").startswith(BLOCKING)]
     for c in comments:
@@ -258,11 +262,11 @@ def problems(d, review):
             found.append(f"{c.get('path')}:{c.get('line')}: {len(text.split())} words; keep it to {COMMENT_WORDS}")
         if label == "show" and not text.startswith(("nit:", "suggestion:")):
             found.append(f"{c.get('path')}:{c.get('line')}: a Show comment starts with nit: or suggestion:")
-    if blocking and label != "ask":
-        found.append("only an Ask finding blocks")
-    if label == "ask" and blocking and event != "REQUEST_CHANGES":
+    if blocking and label not in BLOCKS:
+        found.append("only an Ask or Review finding blocks")
+    if label in BLOCKS and blocking and event != "REQUEST_CHANGES":
         found.append("a blocking finding means REQUEST_CHANGES")
-    if label == "ask" and event == "REQUEST_CHANGES" and not blocking:
+    if label in BLOCKS and event == "REQUEST_CHANGES" and not blocking:
         found.append("request changes only with a **Blocking:** finding")
     return found
 

@@ -16,7 +16,7 @@ refused: exit 1 with {"refused": "..."}. A git or GitHub error exits 2.
         set exactly one ssa-* label on an open PR; a relabel needs a reason,
         which is posted as a comment
 
-Which of Ship, Show or Ask a change needs, past the ask list, is your call;
+Which of Ship, Show, Ask or Review a change needs, past the ask list, is your call;
 the script only enforces what isn't a judgement.
 """
 
@@ -29,7 +29,7 @@ import shutil
 import subprocess
 import sys
 
-LABELS = ("ssa-ship", "ssa-show", "ssa-ask")
+LABELS = ("ssa-ship", "ssa-show", "ssa-ask", "ssa-review")
 ALWAYS_ASK = [".github/**"]  # as the merge gate: a change to the gate or CI is an Ask
 CONFIG = ".github/coding-protocol.json"
 MAX_FILES = 3000  # GitHub stops listing a PR's files here; the gate then treats the PR as an Ask
@@ -237,9 +237,10 @@ def section_text(heading, body):
 
 def body_problems(label, body):
     headings = {text.rstrip() for text, code in visible_lines(body) if not code}
+    # ssa-show needs its note; an ssa-ask question is optional; ssa-ship and ssa-review carry neither.
     wanted = {"ssa-show": "## Show", "ssa-ask": "## Ask"}.get(label)
     found = []
-    if wanted and not section_text(wanted, body):
+    if label == "ssa-show" and not section_text(wanted, body):
         found.append(f"{label} needs a '{wanted}' section with a note under it, with that exact heading")
     for other in ({"## Show", "## Ask"} - {wanted}) & headings:
         found.append(f"{label} carries no '{other}' section")

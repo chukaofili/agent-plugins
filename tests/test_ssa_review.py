@@ -17,7 +17,8 @@ spec.loader.exec_module(ssa)
 ME, HEAD = "jarvis", "0123456789abcdef0123"
 FIRST = {"ship": "**SSA: Ship** · reviewed `0123456789ab`",
          "show": "**SSA: Show** · reviewed `0123456789ab`",
-         "ask": "**SSA: Ask** · reviewed `0123456789ab`"}
+         "ask": "**SSA: Ask** · reviewed `0123456789ab`",
+         "review": "**SSA: Review** · reviewed `0123456789ab`"}
 
 
 class FakeGh:
@@ -96,6 +97,12 @@ class Start(Base):
         self.use(FakeGh(labels=("ssa-ask",), body="### Ask\nIs this safe?"))
         self.assertFalse(ssa.start("o/r", 7)["section_present"])
 
+    def test_a_review_label_has_no_section(self):
+        self.use(FakeGh(labels=("ssa-review",), body="Adds retries."))
+        out = ssa.start("o/r", 7)
+        self.assertEqual((out["label"], out["first_line"]), ("review", FIRST["review"]))
+        self.assertEqual((out["section_present"], out["section_fingerprint"]), (None, None))
+
     def asked(self):
         """start on a PR without exactly one label: it refuses, after asking."""
         with self.assertRaises(ssa.Refused) as caught:
@@ -109,7 +116,7 @@ class Start(Base):
         [(method, path, payload)] = fake.writes  # no 👀: the review never started
         self.assertEqual((method, path), ("POST", "/repos/o/r/issues/7/comments"))
         self.assertIn("Not reviewing yet", payload["body"])
-        self.assertIn("`ssa-ship`, `ssa-show` or `ssa-ask`", payload["body"])
+        self.assertIn("`ssa-ship`, `ssa-show`, `ssa-ask` or `ssa-review`", payload["body"])
         # The author may be a bot that can't re-request review: a comment must be enough.
         self.assertIn("mentioning me with `review`", payload["body"])
         self.assertIn("no re-request is needed", payload["body"])
@@ -261,10 +268,28 @@ class Submit(Base):
         read = ssa.fingerprint("show", note.format(n=1))  # the note the reviewer read
         self.refused(fake, self.review("APPROVE", FIRST["show"], section=read))
 
-    def test_no_approval_when_the_show_or_ask_section_is_missing(self):
+    def test_no_approval_when_the_show_section_is_missing(self):
         fake = self.use(FakeGh(body="no section"))
         self.refused(fake, self.review("APPROVE", FIRST["show"]))
         ssa.submit("o/r", 7, self.review("COMMENT", FIRST["show"]))
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_an_ask_without_a_question_can_still_be_approved(self):
+        fake = self.use(FakeGh(labels=("ssa-ask",), body="Adds a column."))
+        ssa.submit("o/r", 7, self.review("APPROVE", FIRST["ask"] + "\n\nLooks right."))
+        self.assertEqual(len(fake.writes), 1)
+
+    def test_a_review_is_reviewed_at_ask_depth(self):
+        review = dict(labels=("ssa-review",), body="Adds retries.")
+        blocking = [{"path": "a", "line": 1, "body": "**Blocking:** two retries both charge"}]
+        self.refused(self.use(FakeGh(**review)), self.review("APPROVE", FIRST["review"], blocking))
+        self.refused(self.use(FakeGh(**review)), self.review("REQUEST_CHANGES", FIRST["review"]))
+        self.refused(self.use(FakeGh(**review)), self.review("APPROVE", FIRST["ask"]))
+        fake = self.use(FakeGh(**review))
+        ssa.submit("o/r", 7, self.review("REQUEST_CHANGES", FIRST["review"], blocking))
+        fake = self.use(FakeGh(**review))
+        ssa.submit("o/r", 7, self.review("APPROVE", FIRST["review"] + "\n\nLooks right.",
+                                         [{"path": "a", "line": 1, "body": "Rename this."}]))
         self.assertEqual(len(fake.writes), 1)
 
 
