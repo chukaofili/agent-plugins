@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use when releasing coding-protocol from this repo, when asked to cut, tag, bump or publish a release, when merged fixes need to reach repos pinned to `@v<major>`, or when the `v<major>` tag needs moving. Covers picking the version, the five places it lives, the changelog entry, the release PR, and tagging, moving the major tag and publishing the GitHub release after merge.
+description: Use when releasing coding-protocol from this repo, when asked to cut, tag, bump or publish a release, when merged fixes need to reach repos pinned to `@v<major>`, or when the `v<major>` tag needs moving. Covers picking the version, the five places it lives, the changelog entry, the release PR, the release workflow that tags, moves the major tag and publishes after merge, and doing those by hand when it can't.
 # Repo tooling, not part of any plugin: keeps `npx skills add` from offering it.
 metadata:
   internal: true
@@ -79,7 +79,57 @@ that title and `ssa-show`; it touches no gate code. Its body lists what is
 in the release, and ends with what happens after merge (step 4). It merges
 like any other PR: approval, then merge.
 
-## 4. After merge: tag, move, publish
+The version bump can also ride in the feature PR itself when a maintainer
+asks for it; the release then happens when that PR merges.
+
+## 4. After merge: the release workflow
+
+`.github/workflows/release.yml` runs when `validate` passes on a push to
+`main`. It reads the version from `plugin.json` at that commit
+(`scripts/release_plan.sh`) and, if `v<version>` isn't tagged yet, it:
+
+- tags that commit `v<version>`,
+- moves `v<major>` to it (or creates it for a new major),
+- publishes the GitHub release with generated notes since the last release,
+- starts the image build on the new tag.
+
+A merge that doesn't change the version tags nothing, so only a release
+PR releases. A version lower than the last release fails the run.
+
+**A run that fails partway is finished by running it again** on the same
+commit (re-run the job, or `gh workflow run release.yml -f sha=<commit>`).
+The version tag never moves. While the GitHub release doesn't exist yet, a
+rerun keeps the tag, starts the image build, moves `v<major>` unless a
+later release exists, and publishes. Once the release exists, a rerun
+changes nothing, so it never undoes a `v<major>` you pointed back.
+
+**The image builds in its own run,** which the release starts. Check it:
+`gh run list --workflow coding-protocol-image.yml --limit 3`. If it failed,
+re-run that run, not the release. Only the newest release is tagged
+`:latest`: after each build, the image workflow points `:latest` at the
+newest release tag's image. To build one by
+hand, run it from `main` and name the tag:
+`gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>`.
+
+**Withdrawing a bad release** is by hand, and rare:
+
+1. Delete the GitHub release and its tag: `gh release delete v<version>
+   --cleanup-tag --yes`.
+2. Point `v<major>` back at the previous release:
+   `git tag -f v<major> v<previous version> && git push -f origin v<major>`.
+3. Tell users to pin `@v<previous version>` until the fix ships.
+4. Ship the fix as the next patch. Don't leave `plugin.json` on the
+   withdrawn version: the next merge would release it again.
+
+Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
+commit the workflow skipped, such as one merged before the workflow existed,
+run it by hand on that commit:
+
+```bash
+gh workflow run release.yml -f sha=<merge commit on main>
+```
+
+### By hand, if the workflow can't run
 
 Tag the **merge commit on `main`**, never the branch head; the tags are
 lightweight, like the ones already there.
@@ -102,7 +152,8 @@ git push -f origin v<major>
 
 For a new major, create `v<major>` without `-f` and leave the old one alone.
 
-Publish the release with GitHub's generated notes:
+Publish the release with GitHub's generated notes. Your push of
+`v<version>` has started the image build already; check it as above.
 
 ```bash
 gh release create v<version> --title v<version> --generate-notes --latest

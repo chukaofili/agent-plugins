@@ -1,0 +1,148 @@
+name: release
+run-name: Release${{ inputs.sha && format(' [{0}]', inputs.sha) || '' }}
+
+# Tags and publishes the version a release PR wrote into plugin.json, once
+# validate is green on main. A merge that doesn't change the version tags
+# nothing, so only a release PR releases.
+# One release at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+on:
+  workflow_run:
+    workflows: [validate]
+    types: [completed]
+    branches: [main]
+
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit on main to release (defaults to main HEAD). Also finishes a release an earlier run left unfinished.'
+        required: false
+        default: ''
+
+jobs:
+  release:
+    name: Tag and publish
+    # The branch filter matches a PR from a branch called main too; only a
+    # push to main releases.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # push the tags, create the release
+      actions: write    # start the image build
+    steps:
+      # The workflow's own commit on main, so the release script is there even
+      # when the commit being released is older than it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Require the target to be on main
+        id: target
+        env:
+          TARGET: ${{ inputs.sha || github.event.workflow_run.head_sha || 'HEAD' }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          sha=$(git rev-parse --verify "${TARGET}^{commit}")
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha is not on main; refusing to release it."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the tags
+        id: plan
+        run: scripts/release_plan.sh "${{ steps.target.outputs.sha }}" >> "$GITHUB_OUTPUT"
+
+      # Each step below checks what an earlier, interrupted run already did,
+      # so a rerun finishes the release. The version tag never moves; the
+      # GitHub release is created last, so its absence means "unfinished".
+      - name: Check for the release
+        id: release
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if out=$(gh release view "$TAG" --json tagName 2>&1); then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'release not found' <<<"$out"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::could not check for release $TAG: $out"
+            exit 1
+          fi
+
+      - name: Tag the version
+        if: steps.plan.outputs.tag != '' && steps.plan.outputs.tagged == 'false'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.target }}
+        run: |
+          set -euo pipefail
+          git tag "$TAG" "$SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Build the image
+        # A tag pushed with the workflow token starts no workflows, so the
+        # image build is started here, while the release is unfinished. It
+        # runs the image workflow from main and names the tag to build, so a
+        # backfill of an older tag uses today's workflow. That workflow
+        # decides :latest itself. If the build fails, re-run that image run
+        # (see the release skill).
+        if: steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run coding-protocol-image.yml --ref main -f "ref=$TAG"
+
+      - name: Move the major tag
+        # Repos run the gate at @v<major>; moving it ships this release to
+        # them. The one force-push the repo allows. Only while the release is
+        # unfinished, so rerunning a finished one never undoes a maintainer
+        # pointing it back; and never past a later release.
+        if: >-
+          steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false' &&
+          steps.plan.outputs.move_major == 'true'
+        env:
+          MAJOR: ${{ steps.plan.outputs.major }}
+          SHA: ${{ steps.plan.outputs.target }}
+        run: |
+          set -euo pipefail
+          git tag -f "$MAJOR" "$SHA"
+          git push -f origin "refs/tags/$MAJOR"
+
+      - name: Publish the release
+        if: steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          LAST: ${{ steps.plan.outputs.last }}
+          LATEST: ${{ steps.plan.outputs.move_major }}  # an older release resumed later isn't the latest
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes=(--generate-notes)
+          if [ -n "$LAST" ]; then notes+=(--notes-start-tag "$LAST"); fi
+          gh release create "$TAG" --title "$TAG" "${notes[@]}" "--latest=$LATEST" --verify-tag
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          EXISTED: ${{ steps.release.outputs.exists }}
+          MAJOR: ${{ steps.plan.outputs.major }}
+          SHA: ${{ steps.plan.outputs.target }}
+        run: |
+          if [ -z "$TAG" ]; then
+            echo "No release: this commit's version is already released from another commit." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$EXISTED" = true ]; then
+            echo "$TAG was already released; nothing changed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Released $TAG from ${SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
+          fi
