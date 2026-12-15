@@ -88,15 +88,18 @@ Once `validate` passes on `main`, `.github/workflows/release.yml` reads the
 version from `plugin.json`. If `v<version>` isn't tagged yet, it tags the
 merge commit, moves `v<major>` to it, publishes the GitHub release and
 starts the image build. A merge that leaves the version alone releases
-nothing. You do nothing but watch:
+nothing. You do nothing but watch. Look runs up by this release, not by
+"newest": the newest run can belong to another merge or a backfill.
 
 ```bash
-gh run list --workflow release.yml --limit 1
-gh run list --workflow coding-protocol-image.yml --limit 1
+gh run list --workflow release.yml --commit <merge sha>
+gh run list --workflow coding-protocol-image.yml | grep 'Image v<version>'
 ```
 
-- **A release run failed:** re-run it (`gh run rerun <id>`). It finishes
-  only the steps still missing.
+- **A release run failed:** re-run it (`gh run rerun <id>`). It skips what
+  is already done (the tag, a published release). While the release isn't
+  published yet, it also starts the image build again; rebuilding the same
+  version is harmless.
 - **An image run failed:** re-run that run, not the release.
 - **A commit the workflow skipped:** `gh workflow run release.yml -f
   sha=<commit on main>`.
