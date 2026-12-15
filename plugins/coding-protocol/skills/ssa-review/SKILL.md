@@ -81,8 +81,8 @@ Then pick the verdict:
 prevent. A comment holds the merge just as well and tells the author it's a
 conversation, not a gate. Re-review when they push. Every review you post
 on the PR counts as a round, comments included; past `max_review_rounds` in
-the gate config (see `merge-gate`), add `merge-human` and summarise what's
-still open.
+the gate config (see `merge-gate`), stop: leave the merge label off and
+summarise what's still open for a person.
 
 ### `ssa-ask`: adversarial
 
