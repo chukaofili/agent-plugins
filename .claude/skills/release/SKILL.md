@@ -93,8 +93,16 @@ nothing. You do nothing but watch. Look runs up by this release, not by
 
 ```bash
 gh run list --workflow release.yml --commit <merge sha>
-gh run list --workflow coding-protocol-image.yml | grep 'Image v<version>'
+gh run list --workflow coding-protocol-image.yml --limit 100 \
+  --json databaseId,displayTitle,status,conclusion \
+  --jq '.[] | select(.displayTitle == "Image v<version>")'
 ```
+
+The image lookup matches the whole title, so `v3.6.1` never picks up
+`v3.6.10`. It searches the last 100 runs; raise `--limit` if the release is
+older. Runs from before titles carried the version show only the workflow
+name: read the ref that run checked out from its log with
+`gh run view <id> --log | grep -m1 'ref: v'`.
 
 - **A release run failed:** re-run it (`gh run rerun <id>`). It skips what
   is already done (the tag, a published release). While the release isn't
