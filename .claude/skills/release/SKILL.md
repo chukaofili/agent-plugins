@@ -120,6 +120,10 @@ hand, run it from `main` and name the tag:
   gh workflow run release-rollback.yml -f version=v<previous version>
   ```
 
+  Check it ran: `gh run list --workflow release-rollback.yml --limit 1`.
+  A release that queued behind it at the same moment can replace it while
+  it waits; if so, run it again once that release is done.
+
   Don't push the tag yourself. Your push starts the image workflow at the
   old commit, and one from 3.6.0 or earlier writes `:latest` itself. The
   workflow's push starts nothing, and `:latest` stays on the newest

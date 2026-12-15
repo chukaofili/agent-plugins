@@ -5,8 +5,12 @@ run-name: Point v<major> at ${{ inputs.version }}
 # to @v<major> stop picking up a bad one. It pushes with the workflow token,
 # which starts no workflows: a maintainer's own push of the tag would start
 # the image workflow at the old commit, which writes :latest itself.
+# Shares a lock with the job in release.yml that actually releases, so the
+# two never move v<major> at once. Merges with nothing to release never take
+# that lock, so they can't displace a waiting rollback; only a real release
+# queued behind it can (GitHub keeps one waiting run). Check the run finished.
 concurrency:
-  group: release   # never at the same time as a release
+  group: release
   cancel-in-progress: false
 
 on:
