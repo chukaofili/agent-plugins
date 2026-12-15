@@ -190,6 +190,18 @@ class Audit(Base):
         self.assertTrue(ssa.audit("main", "ssa-show", self.body_file("### Show\nnote"))["body_problems"])
         self.assertTrue(ssa.audit("main", "ssa-ship", self.body_file("## Ask\nq?"))["body_problems"])
 
+    def test_an_ask_question_is_optional(self):
+        self.use(git=FakeGit(["README.md"]))
+        self.assertEqual(ssa.audit("main", "ssa-ask", self.body_file("no section"))["body_problems"], [])
+        self.assertEqual(ssa.audit("main", "ssa-ask", self.body_file("## Ask\nSafe?"))["body_problems"], [])
+        self.assertTrue(ssa.audit("main", "ssa-ask", self.body_file("## Show\nnote"))["body_problems"])
+
+    def test_a_review_carries_no_show_or_ask_section(self):
+        self.use(git=FakeGit(["README.md"]))
+        self.assertEqual(ssa.audit("main", "ssa-review", self.body_file("Adds retries."))["body_problems"], [])
+        self.assertTrue(ssa.audit("main", "ssa-review", self.body_file("## Ask\nSafe?"))["body_problems"])
+        self.assertTrue(ssa.audit("main", "ssa-review", self.body_file("## Show\nnote"))["body_problems"])
+
 
 class Matcher(Base):
     """The gate's own matcher when node is there; the Python copy when not."""
@@ -285,6 +297,7 @@ class Label(Base):
     def test_refusals(self):
         cases = [
             (FakeGh(["db/migrations/1.sql"]), "ssa-show", None),       # ask list
+            (FakeGh(["db/migrations/1.sql"], body=""), "ssa-review", None),  # ask list: review never stands in
             (FakeGh(["src/x.ts"], body="no section"), "ssa-show", None),  # missing section
             (FakeGh(["src/x.ts"], labels=["ssa-ship"]), "ssa-show", None),  # relabel without a reason
             (FakeGh(["src/x.ts"]), "ssa-maybe", None),                  # not a label
@@ -324,6 +337,18 @@ class Label(Base):
         gh = self.use(gh=FakeGh(["db/migrations/1.sql"], body="## Ask\nSafe under load?"))
         ssa.label("o/r", 7, "ssa-ask")
         self.assertEqual(gh.writes, [("POST", "/repos/o/r/issues/7/labels", {"labels": ["ssa-ask"]})])
+
+    def test_an_ask_without_a_question_is_allowed(self):
+        gh = self.use(gh=FakeGh(["db/migrations/1.sql"], body="Adds a column."))
+        ssa.label("o/r", 7, "ssa-ask")
+        self.assertEqual(gh.writes, [("POST", "/repos/o/r/issues/7/labels", {"labels": ["ssa-ask"]})])
+
+    def test_sets_ssa_review_off_the_ask_list(self):
+        gh = self.use(gh=FakeGh(["src/x.ts"], labels=["ssa-ask"], body="Adds retries."))
+        ssa.label("o/r", 7, "ssa-review", reason="no question, just a full review")
+        self.assertEqual(gh.writes[:2], [
+            ("DELETE", "/repos/o/r/issues/7/labels/ssa-ask", None),
+            ("POST", "/repos/o/r/issues/7/labels", {"labels": ["ssa-review"]})])
 
 
 if __name__ == "__main__":

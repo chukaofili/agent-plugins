@@ -2,7 +2,7 @@
 // and these functions rule on them, so every rule can be tested directly.
 import { matchesGlob } from 'node:path';
 
-export const SSA = ['ssa-ship', 'ssa-show', 'ssa-ask'];
+export const SSA = ['ssa-ship', 'ssa-show', 'ssa-ask', 'ssa-review'];
 // A PR that edits the gate or its config must itself be an Ask.
 export const ALWAYS_ASK = ['.github/**'];
 

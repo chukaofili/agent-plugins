@@ -1,6 +1,6 @@
 ---
 name: ssa-apply
-description: Use before opening a pull request, to audit the change and pick its review intent, when writing a PR's description, when a PR's scope changes after it opened, and when a finding arrives after an ssa-show has merged. Covers the three review-intent labels and what belongs under each, the ask list that always forces ssa-ask, auditing the diff to classify it, the matching ## Show note or ## Ask question in the description, setting exactly one label at creation, relabelling, and what the author owes a finding after an ssa-show merges. Reviewing someone else's PR is ssa-review.
+description: Use before opening a pull request, to audit the change and pick its review intent, when writing a PR's description, when a PR's scope changes after it opened, and when a finding arrives after an ssa-show has merged. Covers the four review-intent labels and what belongs under each, the ask list that always forces ssa-ask, auditing the diff to classify it, the matching ## Show note or optional ## Ask question in the description, setting exactly one label at creation, relabelling, and what the author owes a finding after an ssa-show merges. Reviewing someone else's PR is ssa-review.
 ---
 
 # SSA apply
@@ -16,17 +16,18 @@ stamp, a conversation, or a gate, so they guess. The usual guess is to review
 everything at the same depth, which is how a one-line docs fix waits two days
 behind a migration, and how the migration gets the same skim as the docs fix.
 
-## The three intents
+## The four intents
 
 | Label | What you're asking for |
 |---|---|
 | `ssa-ship` | Nobody needs to look. Merges once CI is green, approval lands and the reviewer clears it to merge. |
 | `ssa-show` | Feedback welcome, not blocking. Merges once CI is green, approval lands and the reviewer clears it to merge; act on findings afterwards. |
 | `ssa-ask` | Pause before it goes live. Wait for approval, and address every finding first. |
+| `ssa-review` | Review this properly. The same full review as an Ask, with no question attached and no risk signal. Wait for approval, and address every finding first. |
 
 What the reviewer does with each is in `ssa-review`.
 
-Approval still lands on all three. `ssa-ship` buys a reviewer who scans the
+Approval still lands on all four. `ssa-ship` buys a reviewer who scans the
 diff instead of reviewing it, not a merge without a reviewer.
 
 **Approval is not permission to merge.** The reviewer says that separately,
@@ -52,6 +53,15 @@ interesting bug and how it was fixed. Anything where the feedback improves the
 **`ssa-ask`** — "will this work?", "how do we feel about this approach?", "I
 need help making this better". Plus the ask list below, which is not a
 judgement call.
+
+**`ssa-review`** — you want a reviewer to read it properly and be able to
+hold it, but you have no question and nothing on the ask list. A Show says
+"have a look, it merges anyway"; a Review says "don't let it merge until
+someone has gone through it". An Ask says "this is risky" or "I need an
+answer". For example: a new retry policy for the outbound mailer, where a
+bug would send duplicate emails, but nothing on the ask list is touched
+and you have no specific doubt. **`ssa-review` never stands in for
+`ssa-ask`:** a change on the ask list is an Ask, whatever you call it.
 
 **Default to `ssa-show`** for ordinary feature work inside the size budget
 (see `stacked-prs`). **When unsure, go one step more cautious.**
@@ -103,20 +113,22 @@ order and stop at the first that applies:
    hold under load?", "is this the right seam?".
 3. **Something a reviewer should see:** a new pattern, a refactor, a
    trade-off, an interesting fix. That's `ssa-show`, and it's the default
-   for ordinary feature work.
+   for ordinary feature work. If it should not merge until someone has
+   read it through, but you have no question, that's `ssa-review`.
 4. **Routine and unremarkable** (see What goes where) is `ssa-ship`. A change
    past the size budget in `stacked-prs` is never one, and neither is a docs
    or rules change that alters what people or agents do: that's a Show.
 
 Torn between two? Take the more cautious. Then write the section the label
 needs (see Show and Ask in the PR body), drawn from the same audit: the
-part you found worth seeing, or the question you couldn't settle. Then say
+part you found worth seeing, or the question you couldn't settle, if you
+have one. Then say
 which label you chose and why, in a line, in your message to whoever asked
 for the PR.
 
 ## Setting it
 
-**At creation, exactly one of the three:**
+**At creation, exactly one of the four:**
 
 ```bash
 gh pr create --label ssa-show
@@ -129,7 +141,7 @@ a PR.
 
 **`gh pr create --label` fails outright when the label doesn't exist in the
 repo,** and takes the PR creation down with it. The `setup` skill creates all
-three, with the two merge labels, once per repo. If they're missing, run it
+four, with the two merge labels, once per repo. If they're missing, run it
 before the first PR.
 
 **No permission to label?** Creating a label needs write access to the repo,
@@ -139,7 +151,7 @@ fork with triage access on the base repo, label the PR the usual way.
 
 Without those permissions — the ordinary case for an outside contributor — put
 the intent in the PR body instead, as its first line, and ask a maintainer to
-apply the label, and to create the three if the repo hasn't got them:
+apply the label, and to create the four if the repo hasn't got them:
 
 ```markdown
 **Review intent:** show — feedback welcome, not blocking.
@@ -158,7 +170,14 @@ The label decides which section the PR description carries:
 |---|---|
 | `ssa-ship` | None. Nobody is meant to read it. |
 | `ssa-show` | `## Show`: a note for the reviewer. |
-| `ssa-ask` | `## Ask`: a question for the reviewer. |
+| `ssa-ask` | `## Ask`: a question for the reviewer, if you have one. |
+| `ssa-review` | None. The reviewer reads it all at Ask depth. |
+
+**The question on an Ask is optional.** An Ask with no `## Ask` section,
+such as a migration you have no doubt about, still gets the full Ask
+review; there's just nothing extra to answer. If you want that review
+without the Ask's risk signal and nothing is on the ask list, use
+`ssa-review` instead.
 
 ```markdown
 ## Show
@@ -178,12 +197,14 @@ trade-off you made, and where it is.>
 - **`Show` is a note, not a summary.** Point at the part of the diff a
   reviewer would miss or most needs to see, by file or function. A restated
   description tells them nothing new.
-- **`Ask` is one real question.** Something you don't know and the reviewer
-  can answer: "Is a per-tenant index enough here, or do we need a partial
-  one?", not "Any thoughts?" or "Does this look good?". On the ask list, name
-  the area it touches and what you want confirmed.
+- **`Ask`, when you write one, is one real question.** Something you don't
+  know and the reviewer can answer: "Is a per-tenant index enough here, or
+  do we need a partial one?", not "Any thoughts?" or "Does this look
+  good?". On the ask list, name the area it touches and what you want
+  confirmed. With no real question, leave the section out rather than
+  inventing one.
 - **Relabelling swaps the section.** A Show that grew a migration loses its
-  `Show` and gains an `Ask`.
+  `Show` and may gain an `Ask`. A move to Ship or Review drops both.
 
 Put it after the template's own sections. Without label permission, the
 `Review intent` line above stays first.
@@ -193,7 +214,7 @@ Put it after the template's own sections. Without label permission, the
 Reviewing someone else's PR at the depth its label asks for is
 `ssa-review`. Its verdict and the merge label that follows it are the
 reviewer's, never the author's (see `merge-gate`). Answering the findings
-works the same under all three labels: verify each, then fix it or push back
+works the same under all four labels: verify each, then fix it or push back
 (see `ssa-reply`).
 
 ## After an `ssa-show` merges
@@ -248,7 +269,9 @@ patterns it can't match the same way: an extglob such as `+(a|b)`, a range
 such as `{1..3}`, a POSIX class such as `[[:alpha:]]`, a backslash escape
 or a `..` segment. Check those by hand, or install Node.
 
-A match in `ask_paths_matched` makes the PR an Ask. Otherwise choosing between Ship, Show and Ask is still yours.
+A match in `ask_paths_matched` makes the PR an Ask. Otherwise choosing between Ship, Show, Ask and Review is still yours.
+`audit` asks a Show for its note, an Ask for nothing (its question is
+optional), and a Ship or Review for no `## Show` or `## Ask` section.
 A refused step exits 1 with the reason. No script, or no Python? Do the
 same checks by hand as above.
 

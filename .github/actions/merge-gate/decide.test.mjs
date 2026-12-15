@@ -26,6 +26,21 @@ test('label-check: needs exactly one ssa label', () => {
   assert.equal(labelCheck({ labels: ['bug', 'ssa-show'], files: ['src/a.ts'], config }).ok, true);
 });
 
+test('label-check: ssa-review is a review-intent label of its own', () => {
+  assert.equal(labelCheck({ labels: ['ssa-review'], files: ['src/a.ts'], config }).ok, true);
+  const two = labelCheck({ labels: ['ssa-review', 'ssa-ask'], files: ['src/a.ts'], config });
+  assert.equal(two.ok, false);
+  assert.match(two.reason, /found 2 \(ssa-review, ssa-ask\)/);
+});
+
+test('label-check: ssa-review never stands in for ssa-ask on the ask list', () => {
+  const r = labelCheck({ labels: ['ssa-review'], files: ['db/migrations/007_drop.sql'], config });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /needs ssa-ask, not ssa-review/);
+  assert.equal(labelCheck({ labels: ['ssa-review'], files: ['.github/coding-protocol.json'], config }).ok, false);
+  assert.equal(labelCheck({ labels: ['ssa-review'], files: null, config }).ok, false);
+});
+
 test('label-check: an ask-list path forces ssa-ask', () => {
   const files = ['src/a.ts', 'db/migrations/007_drop.sql'];
   const r = labelCheck({ labels: ['ssa-ship'], files, config });

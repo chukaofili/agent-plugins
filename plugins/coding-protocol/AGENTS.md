@@ -1,4 +1,4 @@
-<!-- coding-protocol v3.5.0 — https://github.com/chukaofili/agent-plugins
+<!-- coding-protocol v3.6.0 — https://github.com/chukaofili/agent-plugins
      To upgrade: run the `setup` skill. It replaces everything above the "Project" divider and never edits below it. -->
 
 # Coding protocol
@@ -36,10 +36,12 @@ and pointed you at, is theirs however you fetched it.
    harness asks for one.
    *(skill: `coding-process`)*
 3. **Every PR carries exactly one review-intent label** — `ssa-ship`,
-   `ssa-show` or `ssa-ask` — set at creation. Default to `ssa-show`; the ask
-   list always takes `ssa-ask`; reviewers act on the label instead of
-   guessing. An `ssa-show` description has a `## Show` note for the
-   reviewer, an `ssa-ask` one an `## Ask` question; an `ssa-ship` has neither.
+   `ssa-show`, `ssa-ask` or `ssa-review` — set at creation. Default to
+   `ssa-show`; the ask list always takes `ssa-ask`, never `ssa-review`;
+   reviewers act on the label instead of guessing. `ssa-review` asks for a
+   full Ask-depth review with no question. An `ssa-show` description has a
+   `## Show` note for the reviewer, an `ssa-ask` one may have an `## Ask`
+   question; an `ssa-ship` or `ssa-review` has neither.
    *(skill: `ssa-apply`; for reviewers, skill: `ssa-review`; in threads, skill: `ssa-reply`)*
 4. **A merge needs approval and `merge-auto`.** Approval alone never merges.
    Only the reviewer sets `merge-auto` or `merge-human`; the author never

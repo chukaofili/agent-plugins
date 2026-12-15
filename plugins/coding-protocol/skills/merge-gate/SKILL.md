@@ -66,6 +66,15 @@ gh pr edit <number> --add-label merge-auto
 gh pr edit <number> --add-label merge-human
 ```
 
+**`ssa-review`:** check the `label-check` status first, as for a Ship.
+- Green: review it as an Ask (see `ssa-review`), then pick the merge label
+  the same way. With nothing on the ask list that is nearly always
+  `merge-auto` on approval. `merge-human` still applies if you find a
+  change a revert can't undo.
+- Red, or the diff touches the ask list in a way `label-check` missed: the
+  label is wrong. Ask for `ssa-ask` and stop. `ssa-review` never stands in
+  for it, so don't review it under that label.
+
 ## When it's `merge-human`
 
 Only two things make a PR `merge-human`:
@@ -201,8 +210,10 @@ status checks, installed by the `setup` skill and required by branch
 protection:
 
 **`label-check`** passes when:
-- the PR has exactly one `ssa-*` label
+- the PR has exactly one of `ssa-ship`, `ssa-show`, `ssa-ask` or
+  `ssa-review`
 - if any changed file matches an ask-list path, that label is `ssa-ask`
+  (`ssa-review` doesn't count)
 
 **`merge-gate`** passes when:
 - `label-check` passes
