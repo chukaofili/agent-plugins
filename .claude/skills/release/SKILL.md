@@ -106,7 +106,8 @@ changes nothing, so it never undoes a `v<major>` you pointed back.
 **The image builds in its own run,** which the release starts. Check it:
 `gh run list --workflow coding-protocol-image.yml --limit 3`. If it failed,
 re-run that run, not the release. Only the newest release is tagged
-`:latest`; the image workflow checks that when it pushes. To build one by
+`:latest`: after each build, the image workflow points `:latest` at the
+newest release tag's image. To build one by
 hand, run it from `main` and name the tag:
 `gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>`.
 
@@ -120,8 +121,8 @@ hand, run it from `main` and name the tag:
   again. Don't delete or move the version tag either: someone may pin it.
   Fix forward with the next patch.
 - The image: leave it, or delete that version in the package settings on
-  GitHub. `:latest` follows the newest version tag, so it moves back only
-  when a newer patch is built.
+  GitHub. `:latest` keeps pointing at the newest version tag's image, so
+  ship the fix as a new patch rather than repointing it by hand.
 
 Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
 commit the workflow skipped, such as one merged before the workflow existed,
@@ -159,7 +160,7 @@ build:
 
 ```bash
 gh release create v<version> --title v<version> --generate-notes --latest
-gh workflow run coding-protocol-image.yml --ref v<version>
+gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>
 ```
 
 ## 5. Check it landed
