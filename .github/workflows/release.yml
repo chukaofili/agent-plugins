@@ -64,11 +64,13 @@ jobs:
     needs: plan
     if: needs.plan.outputs.tag != ''
     # Shared with release-rollback.yml, so v<major> is never moved by both at
-    # once. The plan is made again inside the lock: tags may have changed
-    # while this waited.
+    # once. queue: max keeps every waiting run, in order, rather than the
+    # newest replacing a waiting rollback. The plan is made again inside the
+    # lock: tags may have changed while this waited.
     concurrency:
       group: release
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

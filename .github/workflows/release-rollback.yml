@@ -6,12 +6,12 @@ run-name: Point v<major> at ${{ inputs.version }}
 # which starts no workflows: a maintainer's own push of the tag would start
 # the image workflow at the old commit, which writes :latest itself.
 # Shares a lock with the job in release.yml that actually releases, so the
-# two never move v<major> at once. Merges with nothing to release never take
-# that lock, so they can't displace a waiting rollback; only a real release
-# queued behind it can (GitHub keeps one waiting run). Check the run finished.
+# two never move v<major> at once. queue: max keeps every waiting run, so a
+# release queued behind a rollback waits its turn instead of replacing it.
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max
 
 on:
   workflow_dispatch:
