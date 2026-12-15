@@ -40,6 +40,15 @@ jobs:
             npx -y @anthropic-ai/claude-code@2.1.303 plugin validate "$dir"
           done
 
+      - name: Plugin image carries both formats
+        run: |
+          docker build -f .github/docker/plugin.Dockerfile --output type=local,dest=/tmp/image plugins/coding-protocol
+          test -f /tmp/image/.claude-plugin/plugin.json
+          # A root plugin.json would switch kagent's Claude harness off the Claude format.
+          test ! -e /tmp/image/plugin.json
+          jq -e '."$schema" == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"' /tmp/image/agent-plugin/plugin.json
+          diff -r plugins/coding-protocol/skills /tmp/image/agent-plugin/skills
+
       # Older clients reject keys newer ones accept (2.1.119 fails on a
       # top-level marketplace "description"), and users install with whatever
       # version they have.

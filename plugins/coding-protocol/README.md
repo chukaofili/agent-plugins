@@ -70,6 +70,28 @@ npx skills add chukaofili/agent-plugins --skill run setup testing
 
 Or copy `skills/*` into your agent's skills directory.
 
+### On kagent
+
+Each release also publishes the plugin as an image,
+`ghcr.io/chukaofili/coding-protocol:<version>`, in two formats. Pin it by
+digest in an AgentTemplate's `plugins`:
+
+| Harness | `source.path` | `skills` | Skill names |
+|---|---|---|---|
+| `claude` | leave out | leave out, every skill loads | `coding-protocol:<skill>` |
+| `kagent`, `codex` | `agent-plugin` | list each one you want | `<skill>` |
+
+```yaml
+plugins:
+  - source:
+      oci: ghcr.io/chukaofili/coding-protocol@sha256:<digest>
+      path: agent-plugin
+    skills: [factory-run, unattended-run, tdd, testing]
+```
+
+With `agent-plugin`, only the skills you list are loaded, so list every skill
+the first one sends the agent to.
+
 ### 2. Each repo
 
 Ask your agent to run the `setup` skill (`/coding-protocol:setup` in Claude

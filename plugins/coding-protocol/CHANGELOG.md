@@ -7,6 +7,14 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## Unreleased
+
+### Added
+- **The image works on kagent's `kagent` and `codex` harnesses.** They only
+  accept the Agent Plugins format, so the image now carries a copy of the
+  skills in that format under `agent-plugin/`. The Claude plugin at the
+  image root is unchanged.
+
 ## 3.5.0 — 2026-12-15
 
 ### Changed
