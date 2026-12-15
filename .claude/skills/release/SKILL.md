@@ -98,9 +98,17 @@ PR releases. A version lower than the last release fails the run.
 
 **A run that fails partway is finished by running it again** on the same
 commit (re-run the job, or `gh workflow run release.yml -f sha=<commit>`).
-The version tag never moves. A rerun keeps it, builds the image and
-publishes the release if the release isn't there yet, and moves
-`v<major>` unless a later release exists.
+The version tag never moves. While the GitHub release doesn't exist yet, a
+rerun keeps the tag, starts the image build, moves `v<major>` unless a
+later release exists, and publishes. Once the release exists, a rerun
+changes nothing, so it never undoes a `v<major>` you pointed back.
+
+**The image builds in its own run,** which the release starts. Check it:
+`gh run list --workflow coding-protocol-image.yml --limit 3`. If it failed,
+re-run that run, not the release. Only the newest release is tagged
+`:latest`; an older one is built with `-f latest=false`. To build one by
+hand: `gh workflow run coding-protocol-image.yml --ref v<version> -f
+latest=<true only for the newest release>`.
 
 **Undoing a release** is by hand, because nothing here deletes anything:
 

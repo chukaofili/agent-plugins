@@ -2,8 +2,19 @@ name: coding-protocol-image
 
 on:
   workflow_dispatch:
+    inputs:
+      latest:
+        description: 'Also tag the image :latest. The release workflow passes false for a release older than the newest one.'
+        type: boolean
+        default: true
   push:
     tags: ["v*"]
+
+# One build at a time, in the order started, so a slow build can't land
+# :latest after a newer one.
+concurrency:
+  group: coding-protocol-image
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -34,9 +45,10 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
+          # A tag push has no inputs and keeps :latest, as before.
           tags: |
             ghcr.io/${{ github.repository_owner }}/coding-protocol:${{ steps.version.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/coding-protocol:latest
+            ${{ (github.event_name != 'workflow_dispatch' || inputs.latest) && format('ghcr.io/{0}/coding-protocol:latest', github.repository_owner) || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}

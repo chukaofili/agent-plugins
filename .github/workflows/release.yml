@@ -91,19 +91,24 @@ jobs:
 
       - name: Build the image
         # A tag pushed with the workflow token starts no workflows, so the
-        # image build is started here. Rebuilding a version is harmless, so a
-        # rerun starts it again until the release exists.
+        # image build is started here, while the release is unfinished. Only
+        # the newest release becomes :latest. The build runs on its own: if
+        # it fails, re-run that image run (see the release skill).
         if: steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
+          LATEST: ${{ steps.plan.outputs.move_major }}
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run coding-protocol-image.yml --ref "$TAG"
+        run: gh workflow run coding-protocol-image.yml --ref "$TAG" -f "latest=$LATEST"
 
       - name: Move the major tag
         # Repos run the gate at @v<major>; moving it ships this release to
-        # them. The one force-push the repo allows. Skipped when a later
-        # release exists, so a resume never moves it backwards.
-        if: steps.plan.outputs.tag != '' && steps.plan.outputs.move_major == 'true'
+        # them. The one force-push the repo allows. Only while the release is
+        # unfinished, so rerunning a finished one never undoes a maintainer
+        # pointing it back; and never past a later release.
+        if: >-
+          steps.plan.outputs.tag != '' && steps.release.outputs.exists == 'false' &&
+          steps.plan.outputs.move_major == 'true'
         env:
           MAJOR: ${{ steps.plan.outputs.major }}
           SHA: ${{ steps.plan.outputs.target }}
@@ -135,7 +140,7 @@ jobs:
           if [ -z "$TAG" ]; then
             echo "No release: this commit's version is already released from another commit." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$EXISTED" = true ]; then
-            echo "$TAG was already released; checked that $MAJOR is in place." >> "$GITHUB_STEP_SUMMARY"
+            echo "$TAG was already released; nothing changed." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Released $TAG from ${SHA:0:7}." >> "$GITHUB_STEP_SUMMARY"
           fi
