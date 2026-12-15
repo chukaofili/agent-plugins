@@ -102,14 +102,15 @@ The image lookup matches the whole title, so `v3.6.1` never picks up
 `v3.6.10`. It searches the last 100 runs; raise `--limit` if the release is
 older. Runs from before titles carried the version have no reliable title
 (some show the workflow name, some the merge commit, and a `v<major>` push
-shares its release's title), so don't go by title: check each candidate's
-log for the exact tag it built.
+shares its release's title), so go by what each candidate built:
 
 ```bash
-gh run view <id> --log | grep -E 'git checkout --progress --force refs/tags/v<version>$'
+gh run view <id> --json event,headBranch   # push run: headBranch is the exact tag pushed
+gh run view <id> --log | grep -m1 ' ref: '   # dispatched run: the ref it was asked to build
 ```
 
-No output means that run built something else, such as `refs/tags/v<major>`.
+Rule a run out only when one of these shows a different ref. If the log is
+gone or shows no `ref:`, the run is unverified, not ruled out.
 
 - **A release run failed:** re-run it (`gh run rerun <id>`). It skips what
   is already done (the tag, a published release). While the release isn't
