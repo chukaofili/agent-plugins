@@ -120,7 +120,52 @@ def find_thread(pr_data, comment_id):
 
 def mentions(body, who):
     unquoted = "\n".join(line for line in (body or "").splitlines() if not line.lstrip().startswith(">"))
-    return re.search(rf"(?<![\w-])@{re.escape(who)}(?![\w-])", unquoted, re.I) is not None
+    return re.search(rf"(?<![\w@-])@{re.escape(who)}(?![\w-])", unquoted, re.I) is not None
+
+
+REVIEW_REQUEST_ACTION = re.compile(
+    r'^\s*[,:]?\s*'
+    r'(?:'
+    r'(?:please\s+|pls\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+)?(?:re-?review|review\s+(?:again|this|it|the\s+latest\s+changes|please)|review)'
+    r'|PTAL'
+    r'|take\s+another\s+look'
+    r'|look\s+again'
+    r')'
+    r'[\s.!?]*$',
+    re.I
+)
+
+
+def is_review_request(body, who):
+    if not body:
+        return False
+    mention_pattern = re.compile(rf'(?<![\w@-])@{re.escape(who)}(?![\w-])', re.I)
+    for raw_line in (body or "").splitlines():
+        line = raw_line.strip()
+        if line.startswith('>'):
+            continue
+        m = mention_pattern.search(line)
+        if not m:
+            continue
+        after = line[m.end():]
+        if REVIEW_REQUEST_ACTION.match(after):
+            return True
+    return False
+
+
+def can_write(repo, login_name, cache=None):
+    if not login_name:
+        return False
+    if cache is not None and login_name in cache:
+        return cache[login_name]
+    try:
+        res = rest("GET", f"/repos/{repo}/collaborators/{login_name}/permission")
+        ok = isinstance(res, dict) and res.get("permission") in ("write", "maintain", "admin")
+    except Exception:
+        ok = False
+    if cache is not None:
+        cache[login_name] = ok
+    return ok
 
 
 def answered_through(cs, me):
@@ -175,9 +220,20 @@ def pending(repo, pr):
     mine = [c["createdAt"] for c in d["conversation"] if login(c).lower() == me]
     mine += [r["submittedAt"] for r in d["reviews"] if login(r).lower() == me and r.get("submittedAt")]
     since = max(mine, default="")
-    conversation = [{"id": c["databaseId"], "author": login(c), "body": c["body"], "bot": is_bot(c)}
-                    for c in d["conversation"]
-                    if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"])]
+    conversation = []
+    author_write_cache = {}
+    for c in d["conversation"]:
+        if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"]):
+            author_login = login(c)
+            is_req = is_review_request(c["body"], d["me"])
+            has_write = can_write(repo, author_login, cache=author_write_cache) if is_req else False
+            conversation.append({
+                "id": c["databaseId"],
+                "author": author_login,
+                "body": c["body"],
+                "bot": is_bot(c),
+                "review_request": is_req and has_write,
+            })
     return {"pr_author": d["author"], "head": d["head"], "threads_truncated": d["truncated"],
             "threads": threads, "conversation": conversation}
 

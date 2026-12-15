@@ -29,9 +29,10 @@ def thread(tid, comments, resolved=False, resolved_by=None):
 class FakeGh:
     """Answers the calls ssa_reply makes, and records every write."""
 
-    def __init__(self, threads=(), conversation=(), reviews=(), issue_comments=None):
+    def __init__(self, threads=(), conversation=(), reviews=(), issue_comments=None, collaborators=None):
         self.threads, self.conversation, self.reviews = list(threads), list(conversation), list(reviews)
         self.issue_comments = issue_comments or {}
+        self.collaborators = collaborators or {}
         self.writes = []
         self.fail_thumbs = False
         self.fail_resolve = False
@@ -57,6 +58,10 @@ class FakeGh:
                 "reviews": {"nodes": self.reviews}}}}}
         method, path = args[1], args[2]
         if method == "GET":
+            if "/collaborators/" in path and path.endswith("/permission"):
+                user = path.split("/collaborators/")[1].split("/")[0]
+                perm = self.collaborators.get(user, "none")
+                return {"permission": perm, "user": {"login": user}}
             return self.issue_comments[path]
         if self.fail_thumbs and path.endswith("/reactions") and payload == {"content": "+1"}:
             raise ssa.GhError("HTTP 403")
@@ -176,7 +181,60 @@ class Pending(Base):
                           comment(12, AUTHOR, "> @jarvis said\nok", "2026-12-01T12:30:00Z"),
                           comment(13, AUTHOR, "@jarvisbot hi", "2026-12-01T12:40:00Z")],
             reviews=[{"submittedAt": "2026-12-01T11:00:00Z", "author": {"login": ME}}]))
-        self.assertEqual([c["id"] for c in ssa.pending("o/r", 7)["conversation"]], [11])
+        conv = ssa.pending("o/r", 7)["conversation"]
+        self.assertEqual([c["id"] for c in conv], [11])
+        self.assertFalse(conv[0]["review_request"])
+
+    def test_review_request_marked_true_for_writer(self):
+        self.use(FakeGh(
+            conversation=[comment(20, AUTHOR, "@jarvis please review", "2026-12-01T12:00:00Z")],
+            collaborators={AUTHOR: "write"}))
+        conv = ssa.pending("o/r", 7)["conversation"]
+        self.assertEqual(len(conv), 1)
+        self.assertTrue(conv[0]["review_request"])
+
+    def test_review_request_marked_false_for_non_writer(self):
+        self.use(FakeGh(
+            conversation=[comment(21, "outsider", "@jarvis please review", "2026-12-01T12:00:00Z")],
+            collaborators={"outsider": "read"}))
+        conv = ssa.pending("o/r", 7)["conversation"]
+        self.assertEqual(len(conv), 1)
+        self.assertFalse(conv[0]["review_request"])
+
+    def test_is_review_request_phrasings(self):
+        positive = [
+            "@jarvis re-review",
+            "@jarvis rereview",
+            "@jarvis review",
+            "@jarvis please review",
+            "@jarvis pls review",
+            "@jarvis can you review?",
+            "@jarvis could you review?",
+            "@jarvis would you review?",
+            "@jarvis can you re-review?",
+            "@jarvis review again",
+            "@jarvis review this",
+            "@jarvis review it",
+            "@jarvis review the latest changes",
+            "@jarvis review please",
+            "@jarvis PTAL",
+            "@jarvis take another look",
+            "@jarvis look again",
+            "@jarvis: please re-review!",
+            "@jarvis, PTAL.",
+            "Hey @jarvis, can you re-review?",
+        ]
+        negative = [
+            "> @jarvis re-review\nNot asking yet",
+            "@jarvis why did your review block this?",
+            "@jarvis please approve this",
+            "@jarvis I fixed the issue",
+            "Hello @jarvis",
+        ]
+        for p in positive:
+            self.assertTrue(ssa.is_review_request(p, "jarvis"), f"Expected True for: {p}")
+        for n in negative:
+            self.assertFalse(ssa.is_review_request(n, "jarvis"), f"Expected False for: {n}")
 
 
 class Look(Base):

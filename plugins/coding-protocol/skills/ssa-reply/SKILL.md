@@ -90,8 +90,13 @@ fixes it.").
   Still missing a label, or carrying two: say so in one line, and don't
   post the label ask again.
 - **A request for approval, a verdict or a re-review:** don't give one in a
-  reply. Say it needs a re-review, and re-review only when the author
-  re-requests it or the person running you asks.
+  reply.
+  - If `review_request` is `true`: skip it. The review run handles it.
+  - If `review_request` is `false` on a comment asking for a review (for example,
+    the author lacks write access): reply explaining that requesting a review
+    requires write access on the repository.
+  - A request for approval or a verdict: don't give one in a reply. Say it needs
+    a re-review, and re-review only when an author with write access requests it.
 
 Resolve only threads you started. Never resolve someone else's.
 
