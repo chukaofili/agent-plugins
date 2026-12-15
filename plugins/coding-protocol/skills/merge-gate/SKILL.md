@@ -87,9 +87,10 @@ to hold the merge, it's a finding: comment or request changes, don't approve
 and label it `merge-human`.
 
 **Past the round limit,** don't add `merge-human` either. Stop reviewing,
-leave the PR with no merge label, and post a comment that summarises what's
-still disagreed for the person who picks it up. No label already blocks the
-merge.
+add no merge label, and post a comment that summarises what's still
+disagreed for the person who picks it up. Stopping grants no new clearance
+and takes none away: a PR with no merge label stays blocked, and a
+`merge-auto` that still covers the current head stands.
 
 Say why in a comment when you add `merge-human`. "merge-human: drops
 `users.legacy_id`, not reversible by revert" tells the person what they're
