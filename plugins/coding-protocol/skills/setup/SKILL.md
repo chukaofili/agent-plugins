@@ -130,10 +130,22 @@ Then make sure the agent in use reads it:
 
 ## 4. Labels
 
-Six labels: four review intents and two merge labels. Create only the ones
-step 1's `gh label list` didn't show, and leave the rest alone: a repo may
-have recoloured or reworded its own. An upgrade from 2.x or 3.5 and earlier
-usually lacks just `ssa-review`, so that one line is the whole step.
+Six labels: four review intents and two merge labels. Create only the
+missing ones, and leave the rest alone: a repo may have recoloured or
+reworded its own. Step 1's `gh label list` stops at 200 labels, so don't
+decide from it. Ask for each name directly:
+
+```bash
+for l in ssa-ship ssa-show ssa-ask ssa-review merge-auto merge-human; do
+  if out=$(gh api "repos/{owner}/{repo}/labels/$l" --jq .name 2>&1); then echo "have $l"
+  elif grep -q 'HTTP 404' <<<"$out"; then echo "missing $l"
+  else echo "error $l: $out"; fi
+done
+```
+
+Run the matching line below for each `missing`, and stop on any `error`:
+it isn't a missing label. An upgrade from 2.x or 3.5 and earlier usually
+lacks just `ssa-review`, so that one line is the whole step.
 
 ```bash
 gh label create ssa-ship --color 0E8A16 \
