@@ -62,7 +62,6 @@ jobs:
     concurrency:
       group: coding-protocol-image-latest
       cancel-in-progress: false
-      queue: max
     steps:
       - uses: docker/setup-buildx-action@v4
 

@@ -111,30 +111,15 @@ newest release tag's image. To build one by
 hand, run it from `main` and name the tag:
 `gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>`.
 
-**Undoing a release** is by hand, because nothing here deletes anything:
+**Withdrawing a bad release** is by hand, and rare:
 
-- `v<major>`: point it back at the previous release, which stops repos
-  picking up the bad one:
-
-  ```bash
-  gh workflow run release-rollback.yml -f version=v<previous version>
-  ```
-
-  It waits for any release in progress and runs after it. Check it ran:
-  `gh run list --workflow release-rollback.yml --limit 1`.
-
-  Don't push the tag yourself. Your push starts the image workflow at the
-  old commit, and one from 3.6.0 or earlier writes `:latest` itself. The
-  workflow's push starts nothing, and `:latest` stays on the newest
-  release.
-- The GitHub release: `gh release edit v<version> --prerelease
-  --latest=false`. Don't delete it: a missing release tells the workflow
-  the release is unfinished, and a rerun would move `v<major>` forward
-  again. Don't delete or move the version tag either: someone may pin it.
-  Fix forward with the next patch.
-- The image: leave it, or delete that version in the package settings on
-  GitHub. `:latest` keeps pointing at the newest version tag's image, so
-  ship the fix as a new patch rather than repointing it by hand.
+1. Delete the GitHub release and its tag: `gh release delete v<version>
+   --cleanup-tag --yes`.
+2. Point `v<major>` back at the previous release:
+   `git tag -f v<major> v<previous version> && git push -f origin v<major>`.
+3. Tell users to pin `@v<previous version>` until the fix ships.
+4. Ship the fix as the next patch. Don't leave `plugin.json` on the
+   withdrawn version: the next merge would release it again.
 
 Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
 commit the workflow skipped, such as one merged before the workflow existed,
@@ -145,11 +130,6 @@ gh workflow run release.yml -f sha=<merge commit on main>
 ```
 
 ### By hand, if the workflow can't run
-
-Only for a commit that already has this release workflow. Pushing a tag
-yourself starts the image workflow at that commit, and one from 3.6.0 or
-earlier writes `:latest` itself, ahead of the newer release. For an older
-commit, get the release workflow running and use `-f sha=` instead.
 
 Tag the **merge commit on `main`**, never the branch head; the tags are
 lightweight, like the ones already there.

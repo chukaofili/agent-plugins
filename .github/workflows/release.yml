@@ -4,6 +4,11 @@ run-name: Release${{ inputs.sha && format(' [{0}]', inputs.sha) || '' }}
 # Tags and publishes the version a release PR wrote into plugin.json, once
 # validate is green on main. A merge that doesn't change the version tags
 # nothing, so only a release PR releases.
+# One release at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 on:
   workflow_run:
     workflows: [validate]
@@ -18,59 +23,13 @@ on:
         default: ''
 
 jobs:
-  # Cheap and lock-free: most merges don't bump the version, and those never
-  # join the release queue, where a waiting run would displace a waiting
-  # rollback (GitHub keeps one pending run per group).
-  plan:
-    name: Anything to release?
+  release:
+    name: Tag and publish
     # The branch filter matches a PR from a branch called main too; only a
     # push to main releases.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      tag: ${{ steps.plan.outputs.tag }}
-    steps:
-      # The workflow's own commit on main, so the release script is there even
-      # when the commit being released is older than it.
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Require the target to be on main
-        id: target
-        env:
-          TARGET: ${{ inputs.sha || github.event.workflow_run.head_sha || 'HEAD' }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin main
-          sha=$(git rev-parse --verify "${TARGET}^{commit}")
-          if ! git merge-base --is-ancestor "$sha" origin/main; then
-            echo "::error::$sha is not on main; refusing to release it."
-            exit 1
-          fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-      - name: Resolve the tags
-        id: plan
-        run: scripts/release_plan.sh "${{ steps.target.outputs.sha }}" >> "$GITHUB_OUTPUT"
-
-  release:
-    name: Tag and publish
-    needs: plan
-    if: needs.plan.outputs.tag != ''
-    # Shared with release-rollback.yml, so v<major> is never moved by both at
-    # once. queue: max keeps every waiting run, in order, rather than the
-    # newest replacing a waiting rollback. The plan is made again inside the
-    # lock: tags may have changed while this waited.
-    concurrency:
-      group: release
-      cancel-in-progress: false
-      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
