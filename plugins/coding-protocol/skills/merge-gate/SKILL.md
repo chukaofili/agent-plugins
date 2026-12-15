@@ -68,24 +68,33 @@ gh pr edit <number> --add-label merge-human
 
 ## When it's `merge-human`
 
+Only two things make a PR `merge-human`:
+
 - **The change can't be undone by reverting the commit:** a migration that
   drops or rewrites data, anything that moves money, a change to who can
   authenticate or what they can reach, a change to which tenant sees which
   rows.
 - **The PR changes the gate itself:** anything under `.github/`. The checks
   below can't vouch for a change to the checks.
-- **You couldn't show it's safe by running it.** Reading a diff and finding
-  nothing is not the same as watching it work. If the environment couldn't
-  run it, that's a `merge-human`, with the reason.
-- **Review went past the round limit.** Two agents can trade findings and
-  rebuttals indefinitely. After the limit in the gate config, stop, add
-  `merge-human`, and summarise the disagreement for the person who picks it
-  up.
-- **You're unsure.** Same rule as the review label: one step more cautious.
 
-Say why in a comment when you add it. "merge-human: drops `users.legacy_id`,
-not reversible by revert" tells the person what they're being asked to decide.
-The label alone doesn't.
+Name which one applies. If you can't, it's `merge-auto`.
+
+**Everything else that's approved gets `merge-auto`.** That includes an Ask
+you couldn't run in your environment, a bug fix in a sensitive-looking area
+and a PR you approved with mild doubts. Reverting the commit undoes a bug
+fix, so CI and your approval are enough for it. If a doubt is strong enough
+to hold the merge, it's a finding: comment or request changes, don't approve
+and label it `merge-human`.
+
+**Past the round limit,** don't add `merge-human` either. Stop reviewing,
+add no merge label, and post a comment that summarises what's still
+disagreed for the person who picks it up. Stopping grants no new clearance
+and takes none away: a PR with no merge label stays blocked, and a
+`merge-auto` that still covers the current head stands.
+
+Say why in a comment when you add `merge-human`. "merge-human: drops
+`users.legacy_id`, not reversible by revert" tells the person what they're
+being asked to decide. The label alone doesn't.
 
 `merge-human` is not a finding and not a rejection. An approved PR can carry
 it, and usually does.

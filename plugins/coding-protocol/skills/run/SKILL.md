@@ -8,6 +8,9 @@ description: Use at the start of any task that changes code or docs in a repo, s
 This is the front door. Match the task to a row, load the skills that row
 names, and work under the rules below.
 
+Working unattended in a sandbox that can't install, build or run the
+project, with CI on the PR as the check? Use `factory-run` instead.
+
 The guardrails in `AGENTS.md` apply whether or not this skill loaded. This
 skill adds the rules that only matter once you are changing something.
 
@@ -26,6 +29,7 @@ changes mid-way (an investigation turns into a fix), match again.
 | Writing up a spec from the conversation | `to-spec` |
 | Breaking a spec or plan into tickets | `to-tickets`, `coding-process` |
 | Choosing, adopting or upgrading a dependency or API | `docs-before-memory` |
+| Upgrading a pnpm monorepo's Node, pnpm and dependencies to latest | `upgrade-packages`, `docs-before-memory` |
 | A decision that's hard to reverse, or naming a new domain concept | `domain-docs`, plus the row for the task |
 | Anything a user sees | The row for the task, plus `verify-ui` |
 | Opening a PR | `code-review`, `stacked-prs`, `ssa-apply`, `sync-docs` |

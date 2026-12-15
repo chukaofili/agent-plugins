@@ -30,7 +30,8 @@ It is deliberately opinionated. If you disagree with a rule, fork it.
 |---|---|---|
 | [`AGENTS.md`](AGENTS.md) | Every session | Ten guardrails plus your project gates |
 | [`skills/run`](skills/run) | When code changes, or on `/coding-protocol:run` | The ten working rules, and a table that matches the task to the skills below |
-| [`skills/`](skills) | When relevant | `coding-process`, `tdd`, `codebase-design`, `improve-codebase-architecture`, `code-review`, `ssa-review`, `ssa-reply`, `to-spec`, `to-tickets`, `domain-docs`, `docs-before-memory`, `unattended-run`, `stacked-prs`, `ssa-apply`, `merge-gate`, `delegate`, `usage-limits`, `handoff`, `summarise`, `testing`, `verify-ui`, `sync-docs`, `setup`, `uninstall` |
+| [`skills/factory-run`](skills/factory-run) | In place of `run`, for an agent in a sandbox that can't install, build or test | The same front door for an agent that implements while CI on the PR verifies: tests written but not run, no local gate, CI failures fixed from their logs |
+| [`skills/`](skills) | When relevant | `coding-process`, `tdd`, `codebase-design`, `improve-codebase-architecture`, `code-review`, `ssa-review`, `ssa-reply`, `to-spec`, `to-tickets`, `domain-docs`, `docs-before-memory`, `upgrade-packages`, `unattended-run`, `stacked-prs`, `ssa-apply`, `merge-gate`, `delegate`, `usage-limits`, `handoff`, `summarise`, `testing`, `verify-ui`, `sync-docs`, `setup`, `uninstall` |
 
 The guardrails are the rules that have to hold when nobody typed a command:
 who can give instructions, how commits are made, that behaviour is built test-first, the review label on every PR,
@@ -108,7 +109,7 @@ no longer merges until the reviewer adds `merge-auto`. See "Upgrading from
 to get rule 10 and the tracker.
 
 The version is in the header comment of `AGENTS.md`. Pin a release by its tag,
-for example `chukaofili/agent-plugins#v3.2.0`.
+for example `chukaofili/agent-plugins#v3.4.0`.
 
 ## Removing it
 
