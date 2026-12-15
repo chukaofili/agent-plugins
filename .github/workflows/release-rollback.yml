@@ -1,0 +1,47 @@
+name: release-rollback
+run-name: Point v<major> at ${{ inputs.version }}
+
+# Points the moving v<major> tag back at an earlier release, so repos pinned
+# to @v<major> stop picking up a bad one. It pushes with the workflow token,
+# which starts no workflows: a maintainer's own push of the tag would start
+# the image workflow at the old commit, which writes :latest itself.
+concurrency:
+  group: release   # never at the same time as a release
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The release v<major> should point at, e.g. v3.5.0.'
+        required: true
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Move the major tag
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$VERSION' isn't a release tag like v3.5.0"
+            exit 1
+          fi
+          major="v${BASH_REMATCH[1]}"
+          sha=$(git rev-parse --verify --quiet "refs/tags/$VERSION^{commit}") || {
+            echo "::error::$VERSION doesn't exist"
+            exit 1
+          }
+          was=$(git rev-parse --verify --quiet "refs/tags/$major^{commit}" || echo none)
+          git tag -f "$major" "$sha"
+          git push -f origin "refs/tags/$major"
+          echo "Moved $major from ${was:0:7} to $VERSION (${sha:0:7}). :latest is unchanged; it follows the newest release tag." >> "$GITHUB_STEP_SUMMARY"

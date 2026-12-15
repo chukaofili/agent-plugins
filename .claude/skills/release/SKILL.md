@@ -113,15 +113,17 @@ hand, run it from `main` and name the tag:
 
 **Undoing a release** is by hand, because nothing here deletes anything:
 
-- `v<major>`: point it back at the previous release's commit with the
-  force-push in "By hand" below. That stops repos picking it up. A commit
-  from 3.6.0 or earlier carries an image workflow that builds on any `v*`
-  push and writes `:latest` itself, so the push can start an image run.
-  Cancel it before it pushes (`gh run list --workflow
-  coding-protocol-image.yml --limit 3`, then `gh run cancel <id>`). If it
-  already finished, put `:latest` back by building the newest release from
-  `main`: `gh workflow run coding-protocol-image.yml --ref main -f
-  ref=<newest v<version>>`.
+- `v<major>`: point it back at the previous release, which stops repos
+  picking up the bad one:
+
+  ```bash
+  gh workflow run release-rollback.yml -f version=v<previous version>
+  ```
+
+  Don't push the tag yourself. Your push starts the image workflow at the
+  old commit, and one from 3.6.0 or earlier writes `:latest` itself. The
+  workflow's push starts nothing, and `:latest` stays on the newest
+  release.
 - The GitHub release: `gh release edit v<version> --prerelease
   --latest=false`. Don't delete it: a missing release tells the workflow
   the release is unfinished, and a rerun would move `v<major>` forward
@@ -140,6 +142,11 @@ gh workflow run release.yml -f sha=<merge commit on main>
 ```
 
 ### By hand, if the workflow can't run
+
+Only for a commit that already has this release workflow. Pushing a tag
+yourself starts the image workflow at that commit, and one from 3.6.0 or
+earlier writes `:latest` itself, ahead of the newer release. For an older
+commit, get the release workflow running and use `-f sha=` instead.
 
 Tag the **merge commit on `main`**, never the branch head; the tags are
 lightweight, like the ones already there.
@@ -162,12 +169,11 @@ git push -f origin v<major>
 
 For a new major, create `v<major>` without `-f` and leave the old one alone.
 
-Publish the release with GitHub's generated notes, and start the image
-build:
+Publish the release with GitHub's generated notes. Your push of
+`v<version>` has started the image build already; check it as above.
 
 ```bash
 gh release create v<version> --title v<version> --generate-notes --latest
-gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>
 ```
 
 ## 5. Check it landed
