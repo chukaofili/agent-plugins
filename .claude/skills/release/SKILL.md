@@ -88,15 +88,34 @@ Once `validate` passes on `main`, `.github/workflows/release.yml` reads the
 version from `plugin.json`. If `v<version>` isn't tagged yet, it tags the
 merge commit, moves `v<major>` to it, publishes the GitHub release and
 starts the image build. A merge that leaves the version alone releases
-nothing. You do nothing but watch:
+nothing. You do nothing but watch. Look runs up by this release, not by
+"newest": the newest run can belong to another merge or a backfill.
 
 ```bash
-gh run list --workflow release.yml --limit 1
-gh run list --workflow coding-protocol-image.yml --limit 1
+gh run list --workflow release.yml --commit <merge sha>
+gh run list --workflow coding-protocol-image.yml --limit 100 \
+  --json databaseId,displayTitle,status,conclusion \
+  --jq '.[] | select(.displayTitle == "Image v<version>")'
 ```
 
-- **A release run failed:** re-run it (`gh run rerun <id>`). It finishes
-  only the steps still missing.
+The image lookup matches the whole title, so `v3.6.1` never picks up
+`v3.6.10`. It searches the last 100 runs; raise `--limit` if the release is
+older. Runs from before titles carried the version have no reliable title
+(some show the workflow name, some the merge commit, and a `v<major>` push
+shares its release's title), so go by what each candidate built:
+
+```bash
+gh run view <id> --json event,headBranch   # push run: headBranch is the exact tag pushed
+gh run view <id> --log | grep -m1 ' ref: '   # dispatched run: the ref it was asked to build
+```
+
+Rule a run out only when one of these shows a different ref. If the log is
+gone or shows no `ref:`, the run is unverified, not ruled out.
+
+- **A release run failed:** re-run it (`gh run rerun <id>`). It skips what
+  is already done (the tag, a published release). While the release isn't
+  published yet, it also starts the image build again; rebuilding the same
+  version is harmless.
 - **An image run failed:** re-run that run, not the release.
 - **A commit the workflow skipped:** `gh workflow run release.yml -f
   sha=<commit on main>`.

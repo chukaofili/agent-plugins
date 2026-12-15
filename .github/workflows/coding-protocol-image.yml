@@ -1,4 +1,5 @@
 name: coding-protocol-image
+run-name: Image ${{ inputs.ref || github.ref_name }}
 
 on:
   workflow_dispatch:
