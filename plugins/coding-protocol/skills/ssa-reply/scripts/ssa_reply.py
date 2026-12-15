@@ -125,9 +125,12 @@ def mentions(body, who):
 
 REVIEW_REQUEST_ACTION = re.compile(
     r'^\s*[,:]?\s*'
+    r'(?:(?:please\s+|pls\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+)\s*)?'
     r'(?:'
-    r'(?:please\s+|pls\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+)?(?:re-?review|review\s+(?:again|this|it|the\s+latest\s+changes|please)|review)'
-    r'|PTAL'
+    r're-?review'
+    r'|review\s+(?:again|this|it|the\s+latest\s+changes|please)'
+    r'|review'
+    r'|ptal'
     r'|take\s+another\s+look'
     r'|look\s+again'
     r')'
