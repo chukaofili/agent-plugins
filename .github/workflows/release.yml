@@ -1,0 +1,94 @@
+name: release
+run-name: Release${{ inputs.sha && format(' [{0}]', inputs.sha) || '' }}
+
+# Tags and publishes the version a release PR wrote into plugin.json, once
+# validate is green on main. A merge that doesn't change the version tags
+# nothing, so only a release PR releases.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+on:
+  workflow_run:
+    workflows: [validate]
+    types: [completed]
+    branches: [main]
+
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit on main to release (defaults to main HEAD). Its plugin.json version must not be tagged yet.'
+        required: false
+        default: ''
+
+jobs:
+  release:
+    name: Tag and publish
+    # The branch filter matches a PR from a branch called main too; only a
+    # push to main releases.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # push the tags, create the release
+      actions: write    # start the image build
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit validate checked, not the moving main ref.
+          ref: ${{ inputs.sha || github.event.workflow_run.head_sha || 'main' }}
+          fetch-depth: 0
+
+      - name: Require the commit to be on main
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$(git rev-parse HEAD) is not on main; refusing to release it."
+            exit 1
+          fi
+
+      - name: Resolve the tags
+        id: plan
+        run: scripts/release_plan.sh >> "$GITHUB_OUTPUT"
+
+      - name: Tag, move the major tag, publish
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          MAJOR: ${{ steps.plan.outputs.major }}
+          LAST: ${{ steps.plan.outputs.last }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+          # Repos run the gate at @v<major>; moving it ships this release to
+          # them. The one force-push the repo allows. A new major creates it.
+          git tag -f "$MAJOR"
+          git push -f origin "refs/tags/$MAJOR"
+          notes=(--generate-notes)
+          if [ -n "$LAST" ]; then notes+=(--notes-start-tag "$LAST"); fi
+          gh release create "$TAG" --title "$TAG" "${notes[@]}" --latest --verify-tag
+
+      - name: Build the image
+        # A tag pushed with the workflow token starts no workflows, so the
+        # image build is started here, once, on the new version tag.
+        if: steps.plan.outputs.tag != ''
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run coding-protocol-image.yml --ref "$TAG"
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          MAJOR: ${{ steps.plan.outputs.major }}
+        run: |
+          if [ -n "$TAG" ]; then
+            echo "Released $TAG and moved $MAJOR to $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No release: this commit's version is already tagged." >> "$GITHUB_STEP_SUMMARY"
+          fi

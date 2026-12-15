@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use when releasing coding-protocol from this repo, when asked to cut, tag, bump or publish a release, when merged fixes need to reach repos pinned to `@v<major>`, or when the `v<major>` tag needs moving. Covers picking the version, the five places it lives, the changelog entry, the release PR, and tagging, moving the major tag and publishing the GitHub release after merge.
+description: Use when releasing coding-protocol from this repo, when asked to cut, tag, bump or publish a release, when merged fixes need to reach repos pinned to `@v<major>`, or when the `v<major>` tag needs moving. Covers picking the version, the five places it lives, the changelog entry, the release PR, the release workflow that tags, moves the major tag and publishes after merge, and doing those by hand when it can't.
 # Repo tooling, not part of any plugin: keeps `npx skills add` from offering it.
 metadata:
   internal: true
@@ -79,7 +79,32 @@ that title and `ssa-show`; it touches no gate code. Its body lists what is
 in the release, and ends with what happens after merge (step 4). It merges
 like any other PR: approval, then merge.
 
-## 4. After merge: tag, move, publish
+The version bump can also ride in the feature PR itself when a maintainer
+asks for it; the release then happens when that PR merges.
+
+## 4. After merge: the release workflow
+
+`.github/workflows/release.yml` runs when `validate` passes on a push to
+`main`. It reads the version from `plugin.json` at that commit
+(`scripts/release_plan.sh`) and, if `v<version>` isn't tagged yet, it:
+
+- tags that commit `v<version>`,
+- moves `v<major>` to it (or creates it for a new major),
+- publishes the GitHub release with generated notes since the last release,
+- starts the image build on the new tag.
+
+A merge that doesn't change the version tags nothing, so only a release
+PR releases. A version lower than the last release fails the run.
+
+Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
+commit the workflow skipped, such as one merged before the workflow existed,
+run it by hand on that commit:
+
+```bash
+gh workflow run release.yml -f sha=<merge commit on main>
+```
+
+### By hand, if the workflow can't run
 
 Tag the **merge commit on `main`**, never the branch head; the tags are
 lightweight, like the ones already there.
@@ -102,10 +127,12 @@ git push -f origin v<major>
 
 For a new major, create `v<major>` without `-f` and leave the old one alone.
 
-Publish the release with GitHub's generated notes:
+Publish the release with GitHub's generated notes, and start the image
+build:
 
 ```bash
 gh release create v<version> --title v<version> --generate-notes --latest
+gh workflow run coding-protocol-image.yml --ref v<version>
 ```
 
 ## 5. Check it landed
