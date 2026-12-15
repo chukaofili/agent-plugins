@@ -7,6 +7,20 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.4.0 — 2026-12-15
+
+### Added
+- **`factory-run` skill.** An entry point that replaces `run` for an agent
+  working unattended in a sandbox that can't install dependencies, build or
+  run tests, where CI on the PR is the check. The agent writes each slice's
+  tests but doesn't run them, and opens the PR without a local gate. It
+  checks which tests the PR's workflows will actually run, and says in the
+  Testing section what wasn't run. Asked to fix a failing PR, it reads the
+  CI logs, fixes, pushes and stops, without waiting. It re-runs a transient
+  failure at most once per run. It says how each other skill applies in the
+  sandbox. `run` points to it.
+  ([#89](https://github.com/chukaofili/agent-plugins/pull/89))
+
 ## 3.3.0 — 2026-12-14
 
 ### Added
