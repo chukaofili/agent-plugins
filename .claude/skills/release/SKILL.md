@@ -98,7 +98,7 @@ PR releases. A version lower than the last release fails the run.
 
 Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
 commit the workflow skipped, such as one merged before the workflow existed,
-run it by hand on that commit:
+run it by hand on that commit (the full SHA; checkout needs it):
 
 ```bash
 gh workflow run release.yml -f sha=<merge commit on main>
