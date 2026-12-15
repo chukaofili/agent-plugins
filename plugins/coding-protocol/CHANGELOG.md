@@ -19,6 +19,12 @@ that major. The version appears in
   a `merge-auto` that still covers the head stands. Routine bug fixes no
   longer stall waiting for a person.
 
+### Fixed
+- **The "not reviewing yet" comment says how to ask again.** It told the
+  author to "ask for a review again" without saying how. It now says to
+  comment mentioning the reviewer with `review`, which `ssa-reply` treats
+  as a review request, so no re-request is needed.
+
 ## 3.4.0 — 2026-12-15
 
 ### Added

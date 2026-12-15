@@ -20,9 +20,10 @@ tells you which one you're looking at.
    No `ssa-*` label, or more than one: don't review, and don't react 👀.
    Comment once that you're not reviewing yet, and why: the PR needs
    exactly one of `ssa-ship`, `ssa-show` or `ssa-ask` to say how closely to
-   look. Name the labels if there are two. Then stop; review when someone
-   adds the label and asks again. If your ask is already on the PR, don't
-   post it again.
+   look. Name the labels if there are two. Then stop. Review once the label
+   is fixed and someone with write access asks, by re-requesting you or by
+   a comment such as `@you review` (see `ssa-reply`). If your ask is already
+   on the PR, don't post it again.
 2. **Pin the head.** Note `headRefOid`. You review that commit; if the PR
    moves while you work, say so in the review rather than approving a
    commit you didn't read.
