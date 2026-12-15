@@ -25,14 +25,17 @@ that major. The version appears in
   picked as for an Ask, which with nothing on the ask list is nearly always
   `merge-auto`. `setup`, `ssa-apply`, `ssa-review`, `merge-gate`,
   `uninstall` and their scripts know the label.
+  ([#96](https://github.com/chukaofili/agent-plugins/pull/96))
 
 ### Changed
 - **The question on an `ssa-ask` is optional.** An Ask with no `## Ask`
   section gets the same full review and can be approved; the reviewer no
   longer comments asking for a question. `ssa_apply.py` no longer refuses
   to label an Ask without one.
+  ([#96](https://github.com/chukaofili/agent-plugins/pull/96))
 - **`setup` creates only the labels a repo is missing.** It used `--force`,
   which reset the colour and description of labels a repo had changed.
+  ([#96](https://github.com/chukaofili/agent-plugins/pull/96))
 
 ## 3.5.0 — 2026-12-15
 
