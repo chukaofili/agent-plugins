@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use when releasing coding-protocol from this repo, when asked to cut, tag, bump or publish a release, when merged fixes need to reach repos pinned to `@v<major>`, or when the `v<major>` tag needs moving. Covers picking the version, the five places it lives, the changelog entry, the release PR, the release workflow that tags, moves the major tag and publishes after merge, and doing those by hand when it can't.
+description: Use when releasing coding-protocol from this repo, when asked to cut, tag, bump or publish a release, when merged fixes need to reach repos pinned to `@v<major>`, or when the `v<major>` tag needs moving. Covers picking the version, the five places it lives, the changelog entry and the release PR; after merge the release workflow tags, moves the major tag, publishes and builds the image, and this covers watching it, finishing a failed run, and withdrawing a bad release.
 # Repo tooling, not part of any plugin: keeps `npx skills add` from offering it.
 metadata:
   internal: true
@@ -76,88 +76,36 @@ node --test '.github/actions/merge-gate/*.test.mjs'
 
 One commit, `chore(release): coding-protocol <version>`. Open the PR with
 that title and `ssa-show`; it touches no gate code. Its body lists what is
-in the release, and ends with what happens after merge (step 4). It merges
-like any other PR: approval, then merge.
+in the release. It merges like any other PR: approval, then merge. The
+merge is the release.
 
 The version bump can also ride in the feature PR itself when a maintainer
 asks for it; the release then happens when that PR merges.
 
-## 4. After merge: the release workflow
+## 4. After merge: the workflow releases it
 
-`.github/workflows/release.yml` runs when `validate` passes on a push to
-`main`. It reads the version from `plugin.json` at that commit
-(`scripts/release_plan.sh`) and, if `v<version>` isn't tagged yet, it:
-
-- tags that commit `v<version>`,
-- moves `v<major>` to it (or creates it for a new major),
-- publishes the GitHub release with generated notes since the last release,
-- starts the image build on the new tag.
-
-A merge that doesn't change the version tags nothing, so only a release
-PR releases. A version lower than the last release fails the run.
-
-**A run that fails partway is finished by running it again** on the same
-commit (re-run the job, or `gh workflow run release.yml -f sha=<commit>`).
-The version tag never moves. While the GitHub release doesn't exist yet, a
-rerun keeps the tag, starts the image build, moves `v<major>` unless a
-later release exists, and publishes. Once the release exists, a rerun
-changes nothing, so it never undoes a `v<major>` you pointed back.
-
-**The image builds in its own run,** which the release starts. Check it:
-`gh run list --workflow coding-protocol-image.yml --limit 3`. If it failed,
-re-run that run, not the release. Only the newest release is tagged
-`:latest`: after each build, the image workflow points `:latest` at the
-newest release tag's image. To build one by
-hand, run it from `main` and name the tag:
-`gh workflow run coding-protocol-image.yml --ref main -f ref=v<version>`.
-
-**Withdrawing a bad release** is by hand, and rare:
-
-1. Delete the GitHub release and its tag: `gh release delete v<version>
-   --cleanup-tag --yes`.
-2. Point `v<major>` back at the previous release:
-   `git tag -f v<major> v<previous version> && git push -f origin v<major>`.
-3. Tell users to pin `@v<previous version>` until the fix ships.
-4. Ship the fix as the next patch. Don't leave `plugin.json` on the
-   withdrawn version: the next merge would release it again.
-
-Watch the run: `gh run list --workflow release.yml --limit 3`. To release a
-commit the workflow skipped, such as one merged before the workflow existed,
-run it by hand on that commit:
+Once `validate` passes on `main`, `.github/workflows/release.yml` reads the
+version from `plugin.json`. If `v<version>` isn't tagged yet, it tags the
+merge commit, moves `v<major>` to it, publishes the GitHub release and
+starts the image build. A merge that leaves the version alone releases
+nothing. You do nothing but watch:
 
 ```bash
-gh workflow run release.yml -f sha=<merge commit on main>
+gh run list --workflow release.yml --limit 1
+gh run list --workflow coding-protocol-image.yml --limit 1
 ```
 
-### By hand, if the workflow can't run
-
-Tag the **merge commit on `main`**, never the branch head; the tags are
-lightweight, like the ones already there.
-
-```bash
-git fetch origin
-sha=$(git rev-parse origin/main)
-git log -1 --format='%h %s' "$sha"    # must be the release PR's merge
-git tag v<version> "$sha"
-git push origin v<version>
-```
-
-Move the major tag. This is the one force-push the repo allows, and only on
-`v<major>`, never on a `v<x.y.z>` tag, which is immutable once pushed:
-
-```bash
-git tag -f v<major> "$sha"
-git push -f origin v<major>
-```
-
-For a new major, create `v<major>` without `-f` and leave the old one alone.
-
-Publish the release with GitHub's generated notes. Your push of
-`v<version>` has started the image build already; check it as above.
-
-```bash
-gh release create v<version> --title v<version> --generate-notes --latest
-```
+- **A release run failed:** re-run it (`gh run rerun <id>`). It finishes
+  only the steps still missing.
+- **An image run failed:** re-run that run, not the release.
+- **A commit the workflow skipped:** `gh workflow run release.yml -f
+  sha=<commit on main>`.
+- **Withdrawing a bad release** (rare): `gh release delete v<version>
+  --cleanup-tag --yes`, point `v<major>` back with `git tag -f v<major>
+  v<previous> && git push -f origin v<major>`, tell users to pin
+  `@v<previous>`, and ship the fix as the next patch. Don't leave
+  `plugin.json` on the withdrawn version: the next merge would release it
+  again.
 
 ## 5. Check it landed
 
