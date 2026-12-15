@@ -7,7 +7,7 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
-## Unreleased
+## 3.5.0 — 2026-12-15
 
 ### Changed
 - **`merge-human` has two triggers now, not five.** A reviewer adds it only
@@ -18,12 +18,19 @@ that major. The version appears in
   with a summary and adds no merge label, rather than adding `merge-human`;
   a `merge-auto` that still covers the head stands. Routine bug fixes no
   longer stall waiting for a person.
+  ([#91](https://github.com/chukaofili/agent-plugins/pull/91))
 
 ### Fixed
+- **A comment like `@reviewer review` now counts as a review request.**
+  `ssa-reply` flags it when the commenter has write access, so the review
+  run picks it up instead of the reviewer declining it in a reply. A
+  commenter without write access is told that asking for a review needs it.
+  ([#92](https://github.com/chukaofili/agent-plugins/pull/92))
 - **The "not reviewing yet" comment says how to ask again.** It told the
   author to "ask for a review again" without saying how. It now says to
   comment mentioning the reviewer with `review`, which `ssa-reply` treats
   as a review request, so no re-request is needed.
+  ([#93](https://github.com/chukaofili/agent-plugins/pull/93))
 
 ## 3.4.0 — 2026-12-15
 
