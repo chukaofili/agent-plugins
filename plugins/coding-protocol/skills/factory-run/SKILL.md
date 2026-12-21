@@ -196,8 +196,8 @@ When asked to fix a PR whose CI failed:
    report the failure and don't re-run. Can't tell from the logs? Report
    what you found instead of guessing a fix.
 4. **Fix, push, stop.** Commit the fix, `git pull --rebase`, push. Don't
-   wait for the new run. Your push removes any `merge-auto`, which is the
-   gate working (see `merge-gate`).
+   wait for the new run. The push leaves any approval and `merge-auto` in
+   place; a reviewer re-reviews it (see `merge-gate`).
 
 ## The usual order
 

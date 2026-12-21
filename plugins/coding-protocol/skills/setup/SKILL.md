@@ -237,9 +237,10 @@ even with admin rights. They change who can merge.
 - Require status checks: `label-check`, `merge-gate`, and the repo's CI.
 - Do not allow bypassing the above, administrators included.
 - Allow auto-merge, if the repo wants cleared PRs to land on their own.
-- Leave "dismiss stale approvals" off if a clean rebase should keep its
-  clearance. The gate already voids a clearance when the patch changes, and
-  that setting would void it on every push.
+- "Dismiss stale approvals" is the repo's choice. The gate doesn't re-check
+  a push, so with it off an approval and `merge-auto` survive every push;
+  with it on, any push voids the approval and the reviewer clears the new
+  head again.
 - **Stacks:** upper stages target stage branches, which a rule on the default
   branch doesn't cover. Use a ruleset whose target includes those branches,
   or land stacks one stage at a time from the bottom.
@@ -252,10 +253,9 @@ On a throwaway PR, after the settings are in place:
 2. The author adds `merge-auto`: still red, and the summary names the author.
 3. An account in `merge_approvers` approves, then adds it: green, and the PR
    can merge.
-4. Push a commit that only re-indents a line: red again, and the label is
-   gone.
-5. Approve the new head and add `merge-auto` again (green), then dismiss the
-   approval: `merge-gate-rerun` runs and `merge-gate` goes red.
+4. Push a commit: still green, and the label stays (unless "dismiss stale
+   approvals" is on, which turns it red).
+5. Dismiss the approval: `merge-gate-rerun` runs and `merge-gate` goes red.
 6. On a second PR, the reviewer approves and adds `merge-human`: red, and
    neither auto-merge nor the merge button lands it. A person on `humans`
    removes `merge-human` and adds `merge-auto`: green, and it merges.

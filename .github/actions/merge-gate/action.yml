@@ -1,8 +1,8 @@
 name: coding-protocol merge gate
 description: >-
-  Reports the label-check or merge-gate status for a pull request, and removes
-  merge-auto when a push changes the patch. Run it from pull_request_target so
-  the workflow and this action come from the default branch, never the PR.
+  Reports the label-check or merge-gate status for a pull request. Run it from
+  pull_request_target so the workflow and this action come from the default
+  branch, never the PR.
 inputs:
   check:
     description: >-

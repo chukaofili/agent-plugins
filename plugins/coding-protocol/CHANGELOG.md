@@ -7,6 +7,17 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 3.7.0 — 2026-12-21
+
+### Changed
+- **The gate no longer re-checks a push.** An approval and `merge-auto`
+  given at an older commit now stand at the new head: `merge-gate` stays
+  green and the action no longer removes `merge-auto` or comments when the
+  patch changes. A repo on `@v3` gets this when `v3` moves to this release.
+  To void a clearance on every push, turn on "dismiss stale approvals" in
+  branch protection; the review re-run then turns the gate red. `merge-auto`
+  added before the approval it stands for is still removed.
+
 ## 3.6.0 — 2026-12-15
 
 ### Upgrading from 3.5

@@ -1,6 +1,6 @@
 ---
 name: merge-gate
-description: Use when reviewing a pull request and deciding whether automation may merge it, when a PR is approved but isn't merging, when the merge-auto or merge-human label is missing, wrong or disappeared after a push, when setting up or debugging auto-merge, or when landing a stack. Covers the two merge labels and who may set them, what a reviewer does with them under each review-intent label, which changes need a person to merge, what a push does to merge-auto, the two status checks that enforce the gate, and what the author does while waiting.
+description: Use when reviewing a pull request and deciding whether automation may merge it, when a PR is approved but isn't merging, when the merge-auto or merge-human label is missing or wrong, when setting up or debugging auto-merge, or when landing a stack. Covers the two merge labels and who may set them, what a reviewer does with them under each review-intent label, which changes need a person to merge, what a push does (and doesn't do) to merge-auto, the two status checks that enforce the gate, and what the author does while waiting.
 ---
 
 # Merge gate
@@ -99,7 +99,7 @@ and label it `merge-human`.
 add no merge label, and post a comment that summarises what's still
 disagreed for the person who picks it up. Stopping grants no new clearance
 and takes none away: a PR with no merge label stays blocked, and a
-`merge-auto` that still covers the current head stands.
+`merge-auto` already on the PR stands.
 
 Say why in a comment when you add `merge-human`. "merge-human: drops
 `users.legacy_id`, not reversible by revert" tells the person what they're
@@ -122,43 +122,15 @@ treats it as still there.
 
 ## After a push
 
-A push after `merge-auto` puts unreviewed code behind a reviewed label, so
-the gate re-checks it:
+The gate doesn't re-check a push. An approval and a `merge-auto` given at an
+older commit still stand at the new head, and the gate doesn't remove the
+label. A reviewer who wants a push to count re-reviews it, and either
+requests changes or removes `merge-auto` by hand.
 
-- **The patch is unchanged** (a clean rebase onto a moved base): `merge-auto`
-  stays. The reviewer already saw exactly this change.
-- **Anything else** (a new commit, a conflict resolution, a fixup):
-  `merge-auto` is removed, with a comment saying why. The reviewer reviews
-  the new head, approves it, and adds the label again.
-
-"Unchanged" is not anyone's judgement of how small the push was, and it is
-not a comparison of diffs. The gate takes the commit the reviewer approved,
-replays it onto the base the new head sits on, and requires the result to be
-the new head exactly, file for file. If the replay conflicts, or the result
-differs by one byte anywhere, the patch changed.
-
-Comparing diffs is what goes wrong here. A diff that ignores whitespace, as
-`git patch-id` does, can't tell a `return` inside an `if` from one moved out
-of it. A diff that ignores position can't tell an edit to `allow_admin()`
-from the same edit to `allow_anonymous()`. The replay has neither blind spot.
-
-In a stack, "the base" is the stage below as the reviewer saw it. When that
-stage is rewritten and the stages above are restacked onto it, the gate
-replays from the lower stage's tip at the time of the approval, taken from
-GitHub's record of every update to that branch (fast-forwards included), so a
-restacked stage whose own patch is unchanged keeps `merge-auto`. If that tip
-can't be placed, the check stays red and says so.
-
-When the patch did change, the removal comment says how: which files the
-replay conflicted in, or which files the new head differs in. That's the part
-to re-review.
-
-If the gate couldn't make the comparison (GitHub or git failed), the check
-stays red and says so, and `merge-auto` stays on: a failed fetch is not a
-changed patch. The next run checks again.
-
-The gate makes this comparison every time it runs, not only when it sees a
-push. A missed event can't leave an old clearance standing.
+A repo that wants every push to void the clearance turns on "dismiss stale
+approvals" in branch protection. The push then dismisses the approval
+itself, the review re-run turns `merge-gate` red, and the reviewer approves
+the new head and adds `merge-auto` again.
 
 `merge-human` survives every push. Only a person clears it.
 
@@ -220,8 +192,7 @@ protection:
 - `merge-human` is not in force
 - `merge-auto` is on the PR, last added by an account in `merge_approvers`
   that is not the PR's author, unless that author is on `humans`
-- the latest approval from a merge approver covers the current head: the
-  same commit, or the same patch
+- a merge approver's latest verdict is an approval, at any commit of the PR
 - `merge-auto` was added at or after that approval
 
 Both run from the copy of the workflow on the default branch, so a PR can't

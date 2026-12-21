@@ -11,7 +11,7 @@ const T = (min) => `2026-11-14T10:${String(min).padStart(2, '0')}:00Z`;
 const ev = (event, label, actor, min = 30) => ({ event, label, actor, at: T(min) });
 const rev = (actor, state, commit, min) => ({ actor, state, commit, at: T(min) });
 const approval = rev('anton', 'APPROVED', 'aaaaaaa1', 20);
-const gate = (o) => mergeGate({ config, author: 'author-bot', labelCheckResult: passing, approval, covered: true, events: [], ...o });
+const gate = (o) => mergeGate({ config, author: 'author-bot', labelCheckResult: passing, approval, events: [], ...o });
 const passing = { ok: true, reason: 'ssa-show' };
 
 test('config: rejects bad JSON, wrong types and an empty approver list', () => {
@@ -59,7 +59,7 @@ test('label-check: an unreadable file list needs ssa-ask', () => {
   assert.equal(labelCheck({ labels: ['ssa-ask'], files: null, config }).ok, true);
 });
 
-test('merge-gate: opens for merge-auto added by an approver after an approval that covers the head', () => {
+test('merge-gate: opens for merge-auto added by an approver after an approval', () => {
   const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'Anton')] });
   assert.deepEqual([r.ok, r.remove], [true, false]);
 });
@@ -98,27 +98,14 @@ test('merge-gate: the latest merge-auto event decides, not an earlier one', () =
 });
 
 test('merge-gate: needs an approval from a merge approver', () => {
-  const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'anton')], approval: null, covered: false });
+  const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'anton')], approval: null });
   assert.deepEqual([r.ok, r.remove], [false, false]);
   assert.match(r.reason, /no approval/);
 });
 
-test('merge-gate: an approval that covers an older patch shuts it and drops the label', () => {
-  const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'anton')], covered: false });
-  assert.deepEqual([r.ok, r.remove], [false, true]);
-  assert.match(r.reason, /older patch/);
-});
-
-test('merge-gate: the reason says what changed in the patch', () => {
-  const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'anton')], covered: false, why: 'replaying it conflicts in auth.py' });
-  assert.match(r.reason, /older patch \(replaying it conflicts in auth\.py\)/);
-});
-
-test('merge-gate: an approval that could not be checked shuts it but keeps the label', () => {
-  // A failed fetch is not a changed patch; the next run checks again.
-  const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'anton')], covered: null, why: 'GET /compare: HTTP 502' });
-  assert.deepEqual([r.ok, r.remove], [false, false]);
-  assert.match(r.reason, /could not check .* HTTP 502/);
+test('merge-gate: a push after the approval neither shuts it nor drops the label', () => {
+  const r = gate({ labels: ['ssa-show', 'merge-auto'], events: [ev('labeled', 'merge-auto', 'anton')], approval: { ...approval, commit: 'OLDaaaaaa' } });
+  assert.deepEqual([r.ok, r.remove], [true, false]);
 });
 
 test('merge-gate: a label older than the approval does not carry over', () => {
