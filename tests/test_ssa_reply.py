@@ -29,10 +29,12 @@ def thread(tid, comments, resolved=False, resolved_by=None):
 class FakeGh:
     """Answers the calls ssa_reply makes, and records every write."""
 
-    def __init__(self, threads=(), conversation=(), reviews=(), issue_comments=None, collaborators=None):
+    def __init__(self, threads=(), conversation=(), reviews=(), issue_comments=None, collaborators=None,
+                 private=True):
         self.threads, self.conversation, self.reviews = list(threads), list(conversation), list(reviews)
         self.issue_comments = issue_comments or {}
         self.collaborators = collaborators or {}
+        self.private = private
         self.writes = []
         self.fail_thumbs = False
         self.fail_resolve = False
@@ -51,7 +53,7 @@ class FakeGh:
                     if t["id"] == payload["variables"]["id"]:
                         t["isResolved"], t["resolvedBy"] = True, {"login": ME}
                 return {"data": {}}
-            return {"data": {"viewer": {"login": ME}, "repository": {"pullRequest": {
+            return {"data": {"viewer": {"login": ME}, "repository": {"isPrivate": self.private, "pullRequest": {
                 "author": {"login": AUTHOR}, "headRefOid": HEAD,
                 "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": self.threads},
                 "comments": {"nodes": self.conversation},
@@ -60,8 +62,7 @@ class FakeGh:
         if method == "GET":
             if "/collaborators/" in path and path.endswith("/permission"):
                 user = path.split("/collaborators/")[1].split("/")[0]
-                perm = self.collaborators.get(user, "none")
-                return {"permission": perm, "user": {"login": user}}
+                return {"permission": self.collaborators.get(user, "none"), "user": {"login": user}}
             return self.issue_comments[path]
         if self.fail_thumbs and path.endswith("/reactions") and payload == {"content": "+1"}:
             raise ssa.GhError("HTTP 403")
@@ -185,21 +186,34 @@ class Pending(Base):
         self.assertEqual([c["id"] for c in conv], [11])
         self.assertFalse(conv[0]["review_request"])
 
-    def test_review_request_marked_true_for_writer(self):
-        self.use(FakeGh(
-            conversation=[comment(20, AUTHOR, "@jarvis please review", "2026-12-01T12:00:00Z")],
-            collaborators={AUTHOR: "write"}))
+    def test_on_a_private_repo_a_writer_or_an_installed_app_can_ask(self):
+        # An app such as cursor[bot] reads as permission "none", but on a
+        # private repo only an org admin can install it. A read-only member
+        # could use up the round a maintainer needs, so they can't ask.
+        self.use(FakeGh(conversation=[
+            comment(21, "cursor[bot]", "@jarvis review\n\nThe `ssa-ask` label is now on this PR.",
+                    "2026-12-01T12:00:00Z", bot=True),
+            comment(22, AUTHOR, "@jarvis please review", "2026-12-01T12:05:00Z"),
+            comment(23, "reader", "@jarvis please review", "2026-12-01T12:10:00Z")],
+            collaborators={AUTHOR: "write", "reader": "read"}))
         conv = ssa.pending("o/r", 7)["conversation"]
-        self.assertEqual(len(conv), 1)
-        self.assertTrue(conv[0]["review_request"])
+        self.assertEqual([(c["id"], c["bot"], c["review_request"]) for c in conv],
+                         [(21, True, True), (22, False, True), (23, False, False)])
 
-    def test_review_request_marked_false_for_non_writer(self):
-        self.use(FakeGh(
-            conversation=[comment(21, "outsider", "@jarvis please review", "2026-12-01T12:00:00Z")],
-            collaborators={"outsider": "read"}))
+    def test_on_a_public_repo_only_a_writer_can_ask(self):
+        self.use(FakeGh(conversation=[
+            comment(23, AUTHOR, "@jarvis please review", "2026-12-01T12:00:00Z"),
+            comment(24, "outsider", "@jarvis please review", "2026-12-01T12:05:00Z"),
+            comment(25, "cursor[bot]", "@jarvis review", "2026-12-01T12:10:00Z", bot=True)],
+            collaborators={AUTHOR: "write", "outsider": "read"}, private=False))
         conv = ssa.pending("o/r", 7)["conversation"]
-        self.assertEqual(len(conv), 1)
-        self.assertFalse(conv[0]["review_request"])
+        self.assertEqual([(c["id"], c["review_request"]) for c in conv],
+                         [(23, True), (24, False), (25, False)])
+
+    def test_a_repo_that_doesnt_say_it_is_private_is_treated_as_public(self):
+        self.use(FakeGh(conversation=[comment(26, "outsider", "@jarvis review", "2026-12-01T12:00:00Z")],
+                        private=None))
+        self.assertFalse(ssa.pending("o/r", 7)["conversation"][0]["review_request"])
 
     def test_is_review_request_phrasings(self):
         positive = [

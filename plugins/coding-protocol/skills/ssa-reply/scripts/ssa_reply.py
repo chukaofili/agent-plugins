@@ -38,7 +38,7 @@ NOTE_WORDS = 80
 PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+  repository(owner: $owner, name: $name) { isPrivate pullRequest(number: $number) {
     author { login } headRefOid
     reviewThreads(first: 100) { pageInfo { hasNextPage } nodes {
       id isResolved resolvedBy { login }
@@ -100,6 +100,7 @@ def load_pr(repo, pr):
     p = data["repository"]["pullRequest"]
     return {
         "me": data["viewer"]["login"],
+        "private": data["repository"].get("isPrivate") is True,
         "author": login(p),
         "head": p["headRefOid"],
         "truncated": p["reviewThreads"]["pageInfo"]["hasNextPage"],
@@ -153,19 +154,14 @@ def is_review_request(body, who):
     return False
 
 
-def can_write(repo, login_name, cache=None):
-    if not login_name:
-        return False
-    if cache is not None and login_name in cache:
-        return cache[login_name]
-    try:
-        res = rest("GET", f"/repos/{repo}/collaborators/{login_name}/permission")
-        ok = isinstance(res, dict) and res.get("permission") in ("write", "maintain", "admin")
-    except Exception:
-        ok = False
-    if cache is not None:
-        cache[login_name] = ok
-    return ok
+def can_write(repo, login_name, cache):
+    if login_name not in cache:
+        try:
+            res = rest("GET", f"/repos/{repo}/collaborators/{login_name}/permission")
+            cache[login_name] = isinstance(res, dict) and res.get("permission") in ("write", "maintain", "admin")
+        except GhError:
+            cache[login_name] = False
+    return cache[login_name]
 
 
 def answered_through(cs, me):
@@ -221,18 +217,25 @@ def pending(repo, pr):
     mine += [r["submittedAt"] for r in d["reviews"] if login(r).lower() == me and r.get("submittedAt")]
     since = max(mine, default="")
     conversation = []
-    author_write_cache = {}
+    writers = {}
     for c in d["conversation"]:
         if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"]):
-            author_login = login(c)
-            is_req = is_review_request(c["body"], d["me"])
-            has_write = can_write(repo, author_login, cache=author_write_cache) if is_req else False
+            # A request needs write access. On a private repo an app can ask
+            # too: it reads as permission "none", but only an org admin can
+            # install it there, and max_review_rounds stops two bots asking
+            # each other forever. A read-only member still can't, or they could
+            # use up the round a maintainer needs. On a public repo anyone can
+            # install an app, so a bot needs write access like anyone else. A
+            # repo that doesn't say it is private counts as public.
+            asked = is_review_request(c["body"], d["me"])
+            if asked and not (d["private"] and is_bot(c)):
+                asked = can_write(repo, login(c), writers)
             conversation.append({
                 "id": c["databaseId"],
-                "author": author_login,
+                "author": login(c),
                 "body": c["body"],
                 "bot": is_bot(c),
-                "review_request": is_req and has_write,
+                "review_request": asked,
             })
     return {"pr_author": d["author"], "head": d["head"], "threads_truncated": d["truncated"],
             "threads": threads, "conversation": conversation}

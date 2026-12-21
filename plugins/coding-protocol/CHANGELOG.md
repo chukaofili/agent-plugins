@@ -7,6 +7,19 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
+## 4.0.1 — 2026-12-21
+
+### Fixed
+- **A bot's "@reviewer review" now gets a review on a private repo.**
+  `ssa-reply` only took a review request from someone with write access,
+  and a coding agent that comments as an app, such as `cursor[bot]`, always
+  reads as having none. A PR held for a missing label sat until a person
+  re-requested review. On a private repo, an installed app can now ask as
+  well as anyone with write access, and `max_review_rounds` stops two bots
+  asking each other forever. Read-only members still can't, and on public
+  repos every request still needs write access. Asking still never gets an
+  approval or a verdict in a reply.
+
 ## 4.0.0 — 2026-12-21
 
 ### Upgrading from 3.x

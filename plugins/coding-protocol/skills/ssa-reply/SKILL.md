@@ -84,11 +84,14 @@ fixes it.").
 - **A request for approval, a verdict or a re-review:** don't give one in a
   reply.
   - If `review_request` is `true`: skip it. The review run handles it.
-  - If `review_request` is `false` on a comment asking for a review (for example,
-    the author lacks write access): reply explaining that requesting a review
-    requires write access on the repository.
+    Someone with write access can ask. On a private repo an installed app
+    can too, such as an author's coding agent posting as `cursor[bot]`; the
+    round limit stops a loop of requests.
+  - If `review_request` is `false` on a comment asking for a review: reply
+    that asking for one needs write access, or, on a private repo, an app
+    installed there.
   - A request for approval or a verdict: don't give one in a reply. Say it needs
-    a re-review, and re-review only when an author with write access requests it.
+    a re-review, and that a comment such as `@you review` asks for one.
 
 Resolve only threads you started. Never resolve someone else's.
 
