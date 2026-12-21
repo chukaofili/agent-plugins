@@ -220,13 +220,15 @@ def pending(repo, pr):
     writers = {}
     for c in d["conversation"]:
         if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"]):
-            # On a private repo anyone who can comment can ask, bots included:
-            # everyone there was invited or installed, and max_review_rounds
-            # stops two bots asking each other forever. On a public repo anyone
-            # at all can comment, so a request needs write access. A repo that
-            # doesn't say it is private counts as public.
+            # A request needs write access. On a private repo an app can ask
+            # too: it reads as permission "none", but only an org admin can
+            # install it there, and max_review_rounds stops two bots asking
+            # each other forever. A read-only member still can't, or they could
+            # use up the round a maintainer needs. On a public repo anyone can
+            # install an app, so a bot needs write access like anyone else. A
+            # repo that doesn't say it is private counts as public.
             asked = is_review_request(c["body"], d["me"])
-            if asked and not d["private"]:
+            if asked and not (d["private"] and is_bot(c)):
                 asked = can_write(repo, login(c), writers)
             conversation.append({
                 "id": c["databaseId"],

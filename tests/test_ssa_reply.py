@@ -186,23 +186,19 @@ class Pending(Base):
         self.assertEqual([c["id"] for c in conv], [11])
         self.assertFalse(conv[0]["review_request"])
 
-    def test_review_request_marked_true_for_a_person(self):
-        self.use(FakeGh(conversation=[comment(20, AUTHOR, "@jarvis please review", "2026-12-01T12:00:00Z")]))
-        conv = ssa.pending("o/r", 7)["conversation"]
-        self.assertEqual(len(conv), 1)
-        self.assertTrue(conv[0]["review_request"])
-
-    def test_on_a_private_repo_anyone_who_can_comment_can_ask(self):
-        # An app such as cursor[bot] reads as permission "none". On a private
-        # repo everyone who can comment was invited or installed.
+    def test_on_a_private_repo_a_writer_or_an_installed_app_can_ask(self):
+        # An app such as cursor[bot] reads as permission "none", but on a
+        # private repo only an org admin can install it. A read-only member
+        # could use up the round a maintainer needs, so they can't ask.
         self.use(FakeGh(conversation=[
             comment(21, "cursor[bot]", "@jarvis review\n\nThe `ssa-ask` label is now on this PR.",
                     "2026-12-01T12:00:00Z", bot=True),
-            comment(22, "reader", "@jarvis please review", "2026-12-01T12:05:00Z")],
-            collaborators={"reader": "read"}))
+            comment(22, AUTHOR, "@jarvis please review", "2026-12-01T12:05:00Z"),
+            comment(23, "reader", "@jarvis please review", "2026-12-01T12:10:00Z")],
+            collaborators={AUTHOR: "write", "reader": "read"}))
         conv = ssa.pending("o/r", 7)["conversation"]
         self.assertEqual([(c["id"], c["bot"], c["review_request"]) for c in conv],
-                         [(21, True, True), (22, False, True)])
+                         [(21, True, True), (22, False, True), (23, False, False)])
 
     def test_on_a_public_repo_only_a_writer_can_ask(self):
         self.use(FakeGh(conversation=[
