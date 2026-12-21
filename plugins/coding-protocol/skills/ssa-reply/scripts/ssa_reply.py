@@ -153,21 +153,6 @@ def is_review_request(body, who):
     return False
 
 
-def can_write(repo, login_name, cache=None):
-    if not login_name:
-        return False
-    if cache is not None and login_name in cache:
-        return cache[login_name]
-    try:
-        res = rest("GET", f"/repos/{repo}/collaborators/{login_name}/permission")
-        ok = isinstance(res, dict) and res.get("permission") in ("write", "maintain", "admin")
-    except Exception:
-        ok = False
-    if cache is not None:
-        cache[login_name] = ok
-    return ok
-
-
 def answered_through(cs, me):
     """How far a thread is answered, and whether that point is an
     acknowledgement. My comment answers up to itself; my 👍 answers up to the
@@ -221,18 +206,17 @@ def pending(repo, pr):
     mine += [r["submittedAt"] for r in d["reviews"] if login(r).lower() == me and r.get("submittedAt")]
     since = max(mine, default="")
     conversation = []
-    author_write_cache = {}
     for c in d["conversation"]:
         if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"]):
-            author_login = login(c)
-            is_req = is_review_request(c["body"], d["me"])
-            has_write = can_write(repo, author_login, cache=author_write_cache) if is_req else False
+            # Anyone who can comment can ask, bots included: on a private repo
+            # that is everyone invited or installed, and max_review_rounds stops
+            # two bots asking each other forever.
             conversation.append({
                 "id": c["databaseId"],
-                "author": author_login,
+                "author": login(c),
                 "body": c["body"],
                 "bot": is_bot(c),
-                "review_request": is_req and has_write,
+                "review_request": is_review_request(c["body"], d["me"]),
             })
     return {"pr_author": d["author"], "head": d["head"], "threads_truncated": d["truncated"],
             "threads": threads, "conversation": conversation}
