@@ -7,13 +7,21 @@ that major. The version appears in
 `.claude-plugin/plugin.json`, the marketplace entry and the header comment in
 `AGENTS.md`. CI checks that they match each other and this file.
 
-## 3.7.0 — 2026-12-21
+## 4.0.0 — 2026-12-21
+
+### Upgrading from 3.x
+- **Opt in by moving the pin.** Repos on `@v3` keep the old gate, which
+  re-checks every push after an approval. To take this release, change
+  `@v3` to `@v4` in both `merge-gate.yml` and `merge-gate-rerun.yml`. Before
+  you do, decide whether a changed diff should still void a clearance: if
+  so, turn on the stale-approval setting described below first, on every
+  target branch you rely on.
 
 ### Changed
 - **The gate no longer re-checks a push.** An approval and `merge-auto`
   given at an older commit now stand at the new head: `merge-gate` stays
   green and the action no longer removes `merge-auto` or comments when the
-  patch changes. A repo on `@v3` gets this when `v3` moves to this release.
+  patch changes.
   To void a clearance when a push changes the reviewed diff, turn on the
   required-review setting "dismiss stale pull request approvals when new
   commits are pushed" on every target branch you rely on, stack stage

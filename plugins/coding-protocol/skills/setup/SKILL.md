@@ -165,11 +165,11 @@ gh label create merge-human --color B60205 \
 Don't add `--force`: it overwrites the colour and description of a label
 that exists. Use it only to reset a label someone asked you to reset.
 
-`ssa-review` needs the gate at 3.6.0 or later. A workflow on `@v3` gets it
-by itself. One still on `@v2`, or pinned to an exact release before 3.6.0,
+`ssa-review` needs the gate at 3.6.0 or later. A workflow on `@v3` or `@v4`
+gets it by itself. One still on `@v2`, or pinned to an exact release before 3.6.0,
 fails `label-check` on every `ssa-review` PR. If step 6 finds such a pin in
 `merge-gate.yml` or `merge-gate-rerun.yml`, say in the PR that both pins
-must move to `@v3` (or 3.6.0 or later) before anyone uses `ssa-review`.
+must move to `@v4` (or 3.6.0 or later) before anyone uses `ssa-review`.
 
 Don't wrap these in `|| true`. The error worth seeing is the permission one:
 creating a label needs write access. Without it, list the missing ones in
@@ -205,7 +205,7 @@ differences in the PR. When they do want it migrated, change only what they
 agreed to, and keep their pins.
 
 **If it doesn't exist,** copy `templates/merge-gate.yml` there unchanged. It
-calls the action at the `v3` tag, which moves with gate
+calls the action at the `v4` tag, which moves with gate
 fixes. To pin an exact release, change the tag in both jobs.
 
 **Then the review re-run,** `templates/merge-gate-review.yml` and
