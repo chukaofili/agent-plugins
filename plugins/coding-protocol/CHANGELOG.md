@@ -14,8 +14,10 @@ that major. The version appears in
   given at an older commit now stand at the new head: `merge-gate` stays
   green and the action no longer removes `merge-auto` or comments when the
   patch changes. A repo on `@v3` gets this when `v3` moves to this release.
-  To void a clearance on every push, turn on "dismiss stale approvals" in
-  branch protection; the review re-run then turns the gate red. `merge-auto`
+  To void a clearance when a push changes the reviewed diff, turn on the
+  required-review setting "dismiss stale pull request approvals when new
+  commits are pushed" on every target branch you rely on, stack stage
+  branches included; the review re-run then turns the gate red. `merge-auto`
   added before the approval it stands for is still removed.
 
 ## 3.6.0 — 2026-12-15

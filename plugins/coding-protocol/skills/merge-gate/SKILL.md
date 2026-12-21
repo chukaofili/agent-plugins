@@ -127,10 +127,13 @@ older commit still stand at the new head, and the gate doesn't remove the
 label. A reviewer who wants a push to count re-reviews it, and either
 requests changes or removes `merge-auto` by hand.
 
-A repo that wants every push to void the clearance turns on "dismiss stale
-approvals" in branch protection. The push then dismisses the approval
-itself, the review re-run turns `merge-gate` red, and the reviewer approves
-the new head and adds `merge-auto` again.
+A repo that wants a changed patch to void the clearance turns on "dismiss
+stale pull request approvals when new commits are pushed", a required-review
+setting, on every target branch it relies on, stack stage branches included.
+GitHub then dismisses the approval when a push changes the reviewed diff
+(not on a rebase that leaves the diff alone), the review re-run turns
+`merge-gate` red, and the reviewer approves the new head and adds
+`merge-auto` again.
 
 `merge-human` survives every push. Only a person clears it.
 

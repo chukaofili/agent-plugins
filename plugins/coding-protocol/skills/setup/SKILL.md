@@ -237,10 +237,13 @@ even with admin rights. They change who can merge.
 - Require status checks: `label-check`, `merge-gate`, and the repo's CI.
 - Do not allow bypassing the above, administrators included.
 - Allow auto-merge, if the repo wants cleared PRs to land on their own.
-- "Dismiss stale approvals" is the repo's choice. The gate doesn't re-check
-  a push, so with it off an approval and `merge-auto` survive every push;
-  with it on, any push voids the approval and the reviewer clears the new
-  head again.
+- "Dismiss stale pull request approvals when new commits are pushed" (a
+  required-review setting) is the repo's choice. The gate doesn't re-check a
+  push, so with it off an approval and `merge-auto` survive every push. With
+  it on, GitHub dismisses the approval when a push changes the reviewed diff
+  (a rebase that leaves the diff alone keeps it), and the reviewer clears the
+  new head again. It protects only the branches the rule covers, so set it on
+  every target branch you rely on, stack stage branches included.
 - **Stacks:** upper stages target stage branches, which a rule on the default
   branch doesn't cover. Use a ruleset whose target includes those branches,
   or land stacks one stage at a time from the bottom.
