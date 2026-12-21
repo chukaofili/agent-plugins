@@ -22,7 +22,8 @@ tells you which one you're looking at.
    exactly one of `ssa-ship`, `ssa-show`, `ssa-ask` or `ssa-review` to say
    how closely to look. Name the labels if there are two. Then stop. Review once the label
    is fixed and someone asks, by re-requesting you or by a comment such as
-   `@you review`, from a person or a bot (see `ssa-reply`). If your ask is already
+   `@you review`. On a private repo that can be anyone who can comment, bots
+   included; on a public repo, someone with write access (see `ssa-reply`). If your ask is already
    on the PR, don't post it again.
 2. **Pin the head.** Note `headRefOid`. You review that commit; if the PR
    moves while you work, say so in the review rather than approving a

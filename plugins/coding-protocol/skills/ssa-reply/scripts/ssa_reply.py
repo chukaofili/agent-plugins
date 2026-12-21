@@ -38,7 +38,7 @@ NOTE_WORDS = 80
 PR_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+  repository(owner: $owner, name: $name) { isPrivate pullRequest(number: $number) {
     author { login } headRefOid
     reviewThreads(first: 100) { pageInfo { hasNextPage } nodes {
       id isResolved resolvedBy { login }
@@ -100,6 +100,7 @@ def load_pr(repo, pr):
     p = data["repository"]["pullRequest"]
     return {
         "me": data["viewer"]["login"],
+        "private": data["repository"].get("isPrivate") is True,
         "author": login(p),
         "head": p["headRefOid"],
         "truncated": p["reviewThreads"]["pageInfo"]["hasNextPage"],
@@ -151,6 +152,16 @@ def is_review_request(body, who):
         if REVIEW_REQUEST_ACTION.match(after):
             return True
     return False
+
+
+def can_write(repo, login_name, cache):
+    if login_name not in cache:
+        try:
+            res = rest("GET", f"/repos/{repo}/collaborators/{login_name}/permission")
+            cache[login_name] = isinstance(res, dict) and res.get("permission") in ("write", "maintain", "admin")
+        except GhError:
+            cache[login_name] = False
+    return cache[login_name]
 
 
 def answered_through(cs, me):
@@ -206,17 +217,23 @@ def pending(repo, pr):
     mine += [r["submittedAt"] for r in d["reviews"] if login(r).lower() == me and r.get("submittedAt")]
     since = max(mine, default="")
     conversation = []
+    writers = {}
     for c in d["conversation"]:
         if c["createdAt"] > since and login(c).lower() != me and mentions(c["body"], d["me"]):
-            # Anyone who can comment can ask, bots included: on a private repo
-            # that is everyone invited or installed, and max_review_rounds stops
-            # two bots asking each other forever.
+            # On a private repo anyone who can comment can ask, bots included:
+            # everyone there was invited or installed, and max_review_rounds
+            # stops two bots asking each other forever. On a public repo anyone
+            # at all can comment, so a request needs write access. A repo that
+            # doesn't say it is private counts as public.
+            asked = is_review_request(c["body"], d["me"])
+            if asked and not d["private"]:
+                asked = can_write(repo, login(c), writers)
             conversation.append({
                 "id": c["databaseId"],
                 "author": login(c),
                 "body": c["body"],
                 "bot": is_bot(c),
-                "review_request": is_review_request(c["body"], d["me"]),
+                "review_request": asked,
             })
     return {"pr_author": d["author"], "head": d["head"], "threads_truncated": d["truncated"],
             "threads": threads, "conversation": conversation}
