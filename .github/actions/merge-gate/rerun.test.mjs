@@ -29,7 +29,7 @@ test('a green gate goes red when the re-run follows a dismissal', async () => {
   }));
   // The payload a re-run replays: the same pull_request_target event as the first attempt.
   const event = { pull_request: { number: 7, user: { login: 'author-bot' }, base: { sha: 'B2' }, head: { sha: HEAD } } };
-  const gate = () => run({ check: 'merge-gate', eventName: 'pull_request_target', event, api: gh.api, configPath: 'c.json', defaultBranch: 'main', fetchGit: () => { throw new Error('no git needed'); } });
+  const gate = () => run({ check: 'merge-gate', eventName: 'pull_request_target', event, api: gh.api, configPath: 'c.json', defaultBranch: 'main' });
 
   assert.equal((await gate()).ok, true);
   reviews.push(review('anton', 'DISMISSED', HEAD, 40));

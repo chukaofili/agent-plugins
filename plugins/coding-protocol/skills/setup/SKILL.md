@@ -165,11 +165,11 @@ gh label create merge-human --color B60205 \
 Don't add `--force`: it overwrites the colour and description of a label
 that exists. Use it only to reset a label someone asked you to reset.
 
-`ssa-review` needs the gate at 3.6.0 or later. A workflow on `@v3` gets it
-by itself. One still on `@v2`, or pinned to an exact release before 3.6.0,
+`ssa-review` needs the gate at 3.6.0 or later. A workflow on `@v3` or `@v4`
+gets it by itself. One still on `@v2`, or pinned to an exact release before 3.6.0,
 fails `label-check` on every `ssa-review` PR. If step 6 finds such a pin in
 `merge-gate.yml` or `merge-gate-rerun.yml`, say in the PR that both pins
-must move to `@v3` (or 3.6.0 or later) before anyone uses `ssa-review`.
+must move to `@v4` (or 3.6.0 or later) before anyone uses `ssa-review`.
 
 Don't wrap these in `|| true`. The error worth seeing is the permission one:
 creating a label needs write access. Without it, list the missing ones in
@@ -205,7 +205,7 @@ differences in the PR. When they do want it migrated, change only what they
 agreed to, and keep their pins.
 
 **If it doesn't exist,** copy `templates/merge-gate.yml` there unchanged. It
-calls the action at the `v3` tag, which moves with gate
+calls the action at the `v4` tag, which moves with gate
 fixes. To pin an exact release, change the tag in both jobs.
 
 **Then the review re-run,** `templates/merge-gate-review.yml` and
@@ -237,9 +237,13 @@ even with admin rights. They change who can merge.
 - Require status checks: `label-check`, `merge-gate`, and the repo's CI.
 - Do not allow bypassing the above, administrators included.
 - Allow auto-merge, if the repo wants cleared PRs to land on their own.
-- Leave "dismiss stale approvals" off if a clean rebase should keep its
-  clearance. The gate already voids a clearance when the patch changes, and
-  that setting would void it on every push.
+- "Dismiss stale pull request approvals when new commits are pushed" (a
+  required-review setting) is the repo's choice. The gate doesn't re-check a
+  push, so with it off an approval and `merge-auto` survive every push. With
+  it on, GitHub dismisses the approval when a push changes the reviewed diff
+  (a rebase that leaves the diff alone keeps it), and the reviewer clears the
+  new head again. It protects only the branches the rule covers, so set it on
+  every target branch you rely on, stack stage branches included.
 - **Stacks:** upper stages target stage branches, which a rule on the default
   branch doesn't cover. Use a ruleset whose target includes those branches,
   or land stacks one stage at a time from the bottom.
@@ -252,10 +256,9 @@ On a throwaway PR, after the settings are in place:
 2. The author adds `merge-auto`: still red, and the summary names the author.
 3. An account in `merge_approvers` approves, then adds it: green, and the PR
    can merge.
-4. Push a commit that only re-indents a line: red again, and the label is
-   gone.
-5. Approve the new head and add `merge-auto` again (green), then dismiss the
-   approval: `merge-gate-rerun` runs and `merge-gate` goes red.
+4. Push a commit: still green, and the label stays (unless "dismiss stale
+   approvals" is on, which turns it red).
+5. Dismiss the approval: `merge-gate-rerun` runs and `merge-gate` goes red.
 6. On a second PR, the reviewer approves and adds `merge-human`: red, and
    neither auto-merge nor the merge button lands it. A person on `humans`
    removes `merge-human` and adds `merge-auto`: green, and it merges.
